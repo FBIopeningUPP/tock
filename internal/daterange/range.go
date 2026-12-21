@@ -12,10 +12,16 @@ import (
 // Range is an inclusive span of local days.
 type Range struct {
 	From, To time.Time
+	// AllTime marks the open-ended "everything I have ever tracked" range.
+	AllTime bool
 }
 
 // Label is a compact human description.
 func (r Range) Label() string {
+	if r.AllTime {
+		days := int(r.To.Sub(r.From).Hours()/24) + 1
+		return "all time · " + itoa(days) + "d"
+	}
 	if sameDay(r.From, r.To) {
 		return r.From.Format("Mon 2 Jan")
 	}
@@ -100,7 +106,7 @@ func Parse(input string, now time.Time) (Range, error) {
 	}
 	if s == "all" || s == "all time" || s == "alltime" || s == "ever" {
 		today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
-		return Range{From: today.AddDate(-10, 0, 0), To: today}, nil
+		return Range{From: today.AddDate(-10, 0, 0), To: today, AllTime: true}, nil
 	}
 	if r, ok := Named(s, now); ok {
 		return r, nil
@@ -162,21 +168,21 @@ func relative(s string, now time.Time) (Range, bool) {
 	t := today(now)
 	switch s {
 	case "today", "now", "d":
-		return Range{t, t}, true
+		return Range{From: t, To: t}, true
 	case "yesterday", "y":
-		return Range{t.AddDate(0, 0, -1), t.AddDate(0, 0, -1)}, true
+		return Range{From: t.AddDate(0, 0, -1), To: t.AddDate(0, 0, -1)}, true
 	case "week", "wtd", "this week":
-		return Range{startOfWeek(t), t}, true
+		return Range{From: startOfWeek(t), To: t}, true
 	case "mtd", "month", "this month":
-		return Range{t.AddDate(0, 0, -t.Day()+1), t}, true
+		return Range{From: t.AddDate(0, 0, -t.Day()+1), To: t}, true
 	case "last week", "lw":
 		end := startOfWeek(t).AddDate(0, 0, -1)
-		return Range{end.AddDate(0, 0, -6), end}, true
+		return Range{From: end.AddDate(0, 0, -6), To: end}, true
 	case "last month", "lm":
 		first := t.AddDate(0, 0, -t.Day()+1)
-		return Range{first.AddDate(0, -1, 0), first.AddDate(0, 0, -1)}, true
+		return Range{From: first.AddDate(0, -1, 0), To: first.AddDate(0, 0, -1)}, true
 	case "ytd", "year", "this year":
-		return Range{time.Date(t.Year(), 1, 1, 0, 0, 0, 0, now.Location()), t}, true
+		return Range{From: time.Date(t.Year(), 1, 1, 0, 0, 0, 0, now.Location()), To: t}, true
 	}
 
 	if len(s) > 1 {
@@ -185,13 +191,13 @@ func relative(s string, now time.Time) (Range, bool) {
 		if err == nil && num > 0 {
 			switch unit {
 			case 'd':
-				return Range{t.AddDate(0, 0, -(num - 1)), t}, true
+				return Range{From: t.AddDate(0, 0, -(num - 1)), To: t}, true
 			case 'w':
-				return Range{t.AddDate(0, 0, -(num*7 - 1)), t}, true
+				return Range{From: t.AddDate(0, 0, -(num*7 - 1)), To: t}, true
 			case 'm':
-				return Range{t.AddDate(0, -num, 0).AddDate(0, 0, 1), t}, true
+				return Range{From: t.AddDate(0, -num, 0).AddDate(0, 0, 1), To: t}, true
 			case 'y':
-				return Range{t.AddDate(-num, 0, 0).AddDate(0, 0, 1), t}, true
+				return Range{From: t.AddDate(-num, 0, 0).AddDate(0, 0, 1), To: t}, true
 			}
 		}
 	}

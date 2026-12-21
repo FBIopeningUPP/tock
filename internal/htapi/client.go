@@ -183,6 +183,7 @@ type CatalogProject struct {
 	Name    string
 	Seconds float64
 	Last    string // local date of the last activity, empty when unknown
+	First   string // local date of the first activity, empty when unknown
 }
 
 // Catalog enumerates every project the account has ever tracked by walking
@@ -193,6 +194,7 @@ func (c *Client) Catalog(ctx context.Context, tz string, now time.Time) ([]Catal
 	}
 	totals := map[string]float64{}
 	last := map[string]string{}
+	first := map[string]string{}
 	to := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	empty := 0
 	for i := 0; i < 14; i++ {
@@ -221,6 +223,9 @@ func (c *Client) Catalog(ctx context.Context, tz string, now time.Time) ([]Catal
 				if sum.Range.Date > last[p.Name] {
 					last[p.Name] = sum.Range.Date
 				}
+				if prev, ok := first[p.Name]; !ok || sum.Range.Date < prev {
+					first[p.Name] = sum.Range.Date
+				}
 			}
 		}
 		if hit == 0 {
@@ -236,7 +241,7 @@ func (c *Client) Catalog(ctx context.Context, tz string, now time.Time) ([]Catal
 
 	out := make([]CatalogProject, 0, len(totals))
 	for name, secs := range totals {
-		out = append(out, CatalogProject{Name: name, Seconds: secs, Last: last[name]})
+		out = append(out, CatalogProject{Name: name, Seconds: secs, Last: last[name], First: first[name]})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].Seconds == out[j].Seconds {

@@ -76,6 +76,9 @@ type Dataset struct {
 type LoadOptions struct {
 	Loc      *time.Location
 	Progress func(stage string)
+	// Floor clamps the window to the first day the account ever tracked, so an
+	// all-time range does not walk years of empty days.
+	Floor time.Time
 }
 
 // Load fetches and assembles a window. The summary and stats endpoints are
@@ -91,6 +94,11 @@ func Load(ctx context.Context, c *htapi.Client, from, to time.Time, opts LoadOpt
 	}
 	from = startOfDay(from, loc)
 	to = startOfDay(to, loc)
+	if !opts.Floor.IsZero() {
+		if floor := startOfDay(opts.Floor, loc); from.Before(floor) {
+			from = floor
+		}
+	}
 	days := int(to.Sub(from).Hours()/24) + 1
 
 	d := &Dataset{

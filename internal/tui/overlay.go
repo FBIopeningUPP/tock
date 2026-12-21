@@ -506,6 +506,7 @@ func (m *Model) helpSheet(w int) block {
 		"",
 		t.label("time & filters"),
 		t.keycap("r", "date range"),
+		t.keycap("t", "all time"),
 		t.keycap("a", "ai / human filter"),
 		t.keycap("g", "groups"),
 		t.keycap("p", "plan a target"),

@@ -99,7 +99,8 @@ type Model struct {
 	progress *stageTracker
 	projects projState
 	catalog  []htapi.CatalogProject
-	showAll  bool // Projects tab: include projects with no time in the window
+	epoch    time.Time // first day the account ever tracked
+	showAll  bool      // Projects tab: include projects with no time in the window
 	crates   crateState
 	calendar calState
 	plan     planState
@@ -185,10 +186,11 @@ func (m *Model) load() tea.Cmd {
 	client := m.client
 	loc := m.loc
 	progress := m.progress
+	floor := m.epoch
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
 		defer cancel()
-		ds, err := data.Load(ctx, client, from, to, data.LoadOptions{Loc: loc, Progress: progress.set})
+		ds, err := data.Load(ctx, client, from, to, data.LoadOptions{Loc: loc, Progress: progress.set, Floor: floor})
 		return loadedMsg{ds: ds, err: err, tag: tag}
 	}
 }
@@ -227,7 +229,12 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case catalogMsg:
 		if msg.err == nil {
 			m.catalog = msg.list
+			m.epoch = earliestActivity(msg.list, m.loc)
 			m.refreshRows()
+			if m.rng.AllTime {
+				m.rng.From = m.epoch
+				return m, m.load()
+			}
 		}
 		return m, nil
 
@@ -345,6 +352,17 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.openOverlay(overlayRange)
 		m.input = m.rng.Label()
 		return m, nil
+	case "t":
+		rng, err := daterange.Parse("all time", m.now)
+		if err != nil {
+			return m, m.toastf(-1, "%v", err)
+		}
+		m.rng = rng
+		if !m.epoch.IsZero() {
+			m.rng.From = m.epoch
+		}
+		m.calendar = newCalState(rng.To)
+		return m, m.load()
 	case "g":
 		m.openOverlay(overlayGroups)
 		return m, nil
@@ -684,6 +702,7 @@ func (m *Model) viewFooter() block {
 	t := m.theme
 	hints := []string{
 		t.keycap("1-6", "views"),
+		t.keycap("t", "all time"),
 		t.keycap("r", "range"),
 		t.keycap("space", "combine"),
 		t.keycap("a", "ai filter"),
@@ -775,3 +794,21 @@ func (m *Model) SetSelection(names []string) {
 
 // SetMode preselects the AI filter.
 func (m *Model) SetMode(mode data.AIMode) { m.mode = mode }
+
+// earliestActivity is the first day any tracked project moved.
+func earliestActivity(list []htapi.CatalogProject, loc *time.Location) time.Time {
+	var first time.Time
+	for _, p := range list {
+		if p.First == "" {
+			continue
+		}
+		t, err := time.ParseInLocation("2006-01-02", p.First, loc)
+		if err != nil {
+			continue
+		}
+		if first.IsZero() || t.Before(first) {
+			first = t
+		}
+	}
+	return first
+}

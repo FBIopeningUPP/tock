@@ -73,6 +73,7 @@ and `@5` limits the plan to five days a week so rest days are not counted as zer
 
 | key | view | what it is for |
 | --- | --- | --- |
+| `t` | *all time* | jump the range to everything the account has ever tracked |
 | `1` | **Overview** | today's clock as block digits against your daily goal, the range trend, project allocation with the AI slice shaded, year heatmap |
 | `2` | **Projects** | sortable table (`s`), search (`/`), `o` for every project you have ever tracked, detail panel with languages, editors and per-day trend |
 | `3` | **Crates** | buckets of projects that count as one number — share bar, per-crate goal progress, members |
@@ -118,13 +119,18 @@ the last day it moved.
 
 ## Ranges
 
-`r` opens the range prompt. Type what you mean:
+`t` jumps straight to all time — every hour the account has ever tracked, clamped to the first day
+you actually have data so it does not walk a decade of empty days. `r` opens the range prompt. Type
+what you mean:
 
 ```
 today       7d        30d        this week      last month
 2026-06-10..2026-06-11          dec 15 - dec 21
 since jul 1                    all time
 ```
+
+Every view follows the range, so `t` then `2` is the lifetime leaderboard and `t` then `5` is goal
+maths measured against everything you have ever done.
 
 ## Mouse
 
