@@ -52,6 +52,9 @@ func (m *Model) refreshRows() {
 		}
 		rows = filtered
 	}
+	if m.showAll && m.tab == TabProjects && m.group == "" && len(m.sel) == 0 {
+		rows = m.appendCatalog(rows, q)
+	}
 	switch p.sort {
 	case 1:
 		sort.SliceStable(rows, func(i, j int) bool {
@@ -71,6 +74,44 @@ func (m *Model) refreshRows() {
 	if p.cursor >= len(rows) {
 		p.cursor = maxInt(len(rows)-1, 0)
 	}
+}
+
+// appendCatalog adds every project the account has ever tracked that has no
+// time in the current window, so nothing silently disappears from the list.
+func (m *Model) appendCatalog(rows []data.ProjectSlice, query string) []data.ProjectSlice {
+	if len(m.catalog) == 0 {
+		return rows
+	}
+	seen := map[string]bool{}
+	for _, r := range rows {
+		seen[strings.ToLower(r.Name)] = true
+	}
+	for _, p := range m.catalog {
+		if seen[strings.ToLower(p.Name)] {
+			continue
+		}
+		if query != "" && !strings.Contains(strings.ToLower(p.Name), query) {
+			continue
+		}
+		row := data.ProjectSlice{Name: p.Name, Value: 0, Lifetime: p.Seconds, Catalog: true}
+		if p.Last != "" {
+			if t, err := time.ParseInLocation("2006-01-02", p.Last, m.loc); err == nil {
+				row.Last = t
+			}
+		}
+		rows = append(rows, row)
+	}
+	return rows
+}
+
+// lifetimeHours is a project's all-time hours from the catalog.
+func (m *Model) lifetimeHours(name string) float64 {
+	for _, p := range m.catalog {
+		if strings.EqualFold(p.Name, name) {
+			return p.Seconds
+		}
+	}
+	return 0
 }
 
 func shareOf(part, whole float64) float64 {

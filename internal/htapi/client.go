@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -174,6 +175,75 @@ func (c *Client) Summaries(ctx context.Context, from, to time.Time, tz string) (
 		out = append(out, env.Data...)
 		start = end.AddDate(0, 0, 1)
 	}
+	return out, nil
+}
+
+// CatalogProject is one project the account has ever tracked.
+type CatalogProject struct {
+	Name    string
+	Seconds float64
+	Last    string // local date of the last activity, empty when unknown
+}
+
+// Catalog enumerates every project the account has ever tracked by walking
+// summaries backwards. Chunks are cached on disk, so repeat runs are cheap.
+func (c *Client) Catalog(ctx context.Context, tz string, now time.Time) ([]CatalogProject, error) {
+	if tz != "" && !IsIANAZone(tz) {
+		tz = ""
+	}
+	totals := map[string]float64{}
+	last := map[string]string{}
+	to := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	empty := 0
+	for i := 0; i < 14; i++ {
+		from := to.AddDate(0, 0, -364)
+		q := url.Values{}
+		q.Set("start", from.Format("2006-01-02"))
+		q.Set("end", to.Format("2006-01-02"))
+		if tz != "" {
+			q.Set("timezone", tz)
+		}
+		var env summariesEnvelope
+		if err := c.get(ctx, "/api/hackatime/v1/users/current/summaries", q, &env, 12*time.Hour); err != nil {
+			if len(totals) > 0 {
+				break
+			}
+			return nil, err
+		}
+		hit := 0
+		for _, sum := range env.Data {
+			for _, p := range sum.Projects {
+				if p.TotalSeconds <= 0 {
+					continue
+				}
+				hit++
+				totals[p.Name] += p.TotalSeconds
+				if sum.Range.Date > last[p.Name] {
+					last[p.Name] = sum.Range.Date
+				}
+			}
+		}
+		if hit == 0 {
+			empty++
+			if empty >= 2 {
+				break
+			}
+		} else {
+			empty = 0
+		}
+		to = from.AddDate(0, 0, -1)
+	}
+
+	out := make([]CatalogProject, 0, len(totals))
+	for name, secs := range totals {
+		out = append(out, CatalogProject{Name: name, Seconds: secs, Last: last[name]})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Seconds == out[j].Seconds {
+			return out[i].Name < out[j].Name
+		}
+		return out[i].Seconds > out[j].Seconds
+	})
 	return out, nil
 }
 

@@ -174,11 +174,25 @@ func (m Model) memberOrder() []string {
 	return m.projectNames()
 }
 
+// projectNames is every project a crate can hold: the ones with time in the
+// window first, then everything else the account has ever tracked.
 func (m *Model) projectNames() []string {
-	if m.ds == nil {
-		return nil
+	var names []string
+	seen := map[string]bool{}
+	if m.ds != nil {
+		for _, n := range m.ds.ProjectNames() {
+			names = append(names, n)
+			seen[strings.ToLower(n)] = true
+		}
 	}
-	return m.ds.ProjectNames()
+	for _, p := range m.catalog {
+		if seen[strings.ToLower(p.Name)] {
+			continue
+		}
+		names = append(names, p.Name)
+		seen[strings.ToLower(p.Name)] = true
+	}
+	return names
 }
 
 // saveCrateMembers writes the picker selection back to config.
@@ -430,8 +444,8 @@ func (m Model) crateDetail(w, h int) block {
 	for _, proj := range picked.Projects {
 		maxV = maxFloat(maxV, proj.Value)
 	}
-	if len(picked.Projects) == 0 {
-		lines = append(lines, t.faintText("  empty — press a to add projects"))
+	if len(picked.Projects) == 0 && len(row.group.Projects) == 0 {
+		lines = append(lines, t.faintText("  empty — press m to add projects"))
 	}
 	for _, proj := range picked.Projects {
 		ai := ""
@@ -442,6 +456,24 @@ func (m Model) crateDetail(w, h int) block {
 			fit(t.fg(t.Text).Render(proj.Name), 16)+
 				t.hbar(shareOf(proj.Value, maxFloat(maxV, 0.1)), minInt(w-32, 14), t.Accent2, t.Accent)+
 				" "+t.bold(t.Text).Render(data.HMM(proj.Value))+ai)
+	}
+	// Members with nothing in this window still belong to the crate.
+	inWindow := map[string]bool{}
+	for _, proj := range picked.Projects {
+		inWindow[strings.ToLower(proj.Name)] = true
+	}
+	for _, name := range row.group.Projects {
+		if inWindow[strings.ToLower(name)] {
+			continue
+		}
+		idle := ""
+		if life := m.lifetimeHours(name); life > 0 {
+			idle = t.faintText(" all-time " + data.HMM(life))
+		} else {
+			idle = t.faintText(" never tracked")
+		}
+		lines = append(lines,
+			fit(t.dimText(name), 16)+t.faintText(strings.Repeat("·", minInt(w-32, 14)))+" "+t.dimText("0m")+idle)
 	}
 
 	body := newBlockFromLines(lines)
@@ -497,12 +529,19 @@ func (m Model) cratePickSheet(w int) block {
 
 	var lines []string
 	var hits []hit
-	limit := 12
-	for i, name := range items {
-		if i >= limit {
-			lines = append(lines, t.faintText(fmt.Sprintf("  +%d more", len(items)-i)))
-			break
-		}
+	limit := 14
+	top := 0
+	if m.crates.memberCursor >= limit {
+		top = m.crates.memberCursor - limit/2
+	}
+	if top > maxInt(len(items)-limit, 0) {
+		top = maxInt(len(items)-limit, 0)
+	}
+	if top > 0 {
+		lines = append(lines, t.faintText(fmt.Sprintf("  ↑ %d above", top)))
+	}
+	for i := top; i < len(items) && i < top+limit; i++ {
+		name := items[i]
 		box := t.faintText("□")
 		if m.crates.member[name] {
 			box = t.fg(t.Accent3).Render("▣")
@@ -513,12 +552,22 @@ func (m Model) cratePickSheet(w int) block {
 		}
 		hours := ""
 		if m.ds != nil {
-			if proj, ok := m.ds.Projects[name]; ok {
-				hours = t.faintText(data.HMM(proj.Seconds))
+			if proj, ok := m.ds.Projects[name]; ok && proj.Seconds > 0 {
+				hours = data.HMM(proj.Seconds)
 			}
 		}
-		lines = append(lines, prefix+" "+box+" "+fit(t.fg(t.Text).Render(name), inner-10)+hours)
-		hits = append(hits, hit{x: 1, y: 3 + i, w: inner, h: 1, id: "craterow:" + name})
+		if hours == "" {
+			if life := m.lifetimeHours(name); life > 0 {
+				hours = data.HMM(life) + " all"
+			} else {
+				hours = "0m"
+			}
+		}
+		lines = append(lines, prefix+" "+box+" "+fit(t.fg(t.Text).Render(name), inner-18)+fit(t.faintText(hours), 12))
+		hits = append(hits, hit{x: 1, y: 3 + len(lines) - 1, w: inner, h: 1, id: "craterow:" + name})
+	}
+	if below := len(items) - top - limit; below > 0 {
+		lines = append(lines, t.faintText(fmt.Sprintf("  ↓ %d below", below)))
 	}
 	if len(items) == 0 {
 		lines = append(lines, t.dimText("  no projects match"))
@@ -537,8 +586,8 @@ func (m Model) cratePickSheet(w int) block {
 	}
 	body := newBlockFromLines(append([]string{inputLine, ""}, lines...))
 	body.hits = hits
-	body = joinV(body, textBlock(""), textBlock(t.faintText(fmt.Sprintf("  space toggle · enter save · %s · %s",
-		plural(chosen, "project", "projects"), data.HMM(total)))))
+	body = joinV(body, textBlock(""), textBlock(t.faintText(fmt.Sprintf("  space toggle · enter save · %d of %s · %s",
+		chosen, plural(len(items), "project", "projects"), data.HMM(total)))))
 	name := "CRATE"
 	if m.crates.editTarget >= 0 && m.crates.editTarget < len(m.cfg.Groups) {
 		name = "CRATE · " + m.cfg.Groups[m.crates.editTarget].Name

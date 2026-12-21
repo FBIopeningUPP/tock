@@ -74,7 +74,7 @@ and `@5` limits the plan to five days a week so rest days are not counted as zer
 | key | view | what it is for |
 | --- | --- | --- |
 | `1` | **Overview** | today's clock as block digits against your daily goal, the range trend, project allocation with the AI slice shaded, year heatmap |
-| `2` | **Projects** | sortable table (`s`), search (`/`), detail panel with languages, editors and per-day trend |
+| `2` | **Projects** | sortable table (`s`), search (`/`), `o` for every project you have ever tracked, detail panel with languages, editors and per-day trend |
 | `3` | **Crates** | buckets of projects that count as one number — share bar, per-crate goal progress, members |
 | `4` | **Calendar** | two-month heat calendar, click any day for its projects, `enter` sets the range to that day |
 | `5` | **Plan** | goal maths, burndown against an ideal pace, suggested per-day hours, saved goals |
@@ -100,6 +100,21 @@ Crates are the same object the config file calls `[[groups]]`; `tock groups` sti
 
 `a` cycles the time filter: **all → human only → AI only**. Every number in every view follows it,
 so "how much did *I* actually write" is one keypress.
+
+## Every project
+
+Hackatime only tells you about projects that have time inside the window you ask for, so a project you
+last touched in July vanishes when you look at last week. tock walks your summaries back in 366-day
+chunks at startup and keeps a catalog of every project you have ever tracked, with all-time hours and
+the last day it moved.
+
+- `o` in the Projects tab switches between the window and the whole catalog; catalog-only rows are
+  dimmed, show their lifetime hours and their last active day
+- the crate picker always lists the whole catalog, so you can bucket a project you have not touched
+  this week and it will still count its lifetime hours when the range covers them
+- the walk stops after two empty chunks and the chunks are cached on disk, so repeat loads are free
+
+![every project](docs/catalog.png)
 
 ## Ranges
 
@@ -131,6 +146,8 @@ tock plan --group payaki --json
 tock export 30d                              # tock-<from>_<to>.{json,csv}
 tock crates add payaki hct,lyris,milkshift   # saved crates
 tock crates                                  # list crates and their members
+tock catalog                                 # every project, all-time hours
+tock catalog --json                          # same, machine readable
 tock doctor                                  # key source, account, API health
 ```
 

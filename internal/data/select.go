@@ -36,6 +36,10 @@ type ProjectSlice struct {
 	Value     float64
 	Last      time.Time
 	Share     float64
+	// Catalog marks a project with no time in the window, listed only because
+	// the account has tracked it at some point.
+	Catalog  bool
+	Lifetime float64
 }
 
 // Picked is a filtered projection of a dataset: a set of projects viewed under

@@ -38,6 +38,13 @@ func (m *Model) updateProjects(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.input = "/"
 		m.cursor = 0
 		return m, nil
+	case "o":
+		m.showAll = !m.showAll
+		m.refreshRows()
+		if m.showAll {
+			return m, m.toastf(0, "showing %s, %s with no time in this window", plural(len(m.catalog), "project", "projects"), plural(len(m.catalog)-len(m.ds.ProjectNames()), "one", "ones"))
+		}
+		return m, m.toastf(0, "showing this window only")
 	case "c":
 		m.sel = map[string]bool{}
 		m.group = ""
@@ -122,7 +129,10 @@ func (m *Model) projectTable(w, h int) block {
 	body := newBlockFromLines(lines)
 	body.hits = hits
 
-	right := sortNames[m.projects.sort]
+	right := sortNames[m.projects.sort] + t.faintText(" · o all")
+	if m.showAll {
+		right = "all " + fmt.Sprintf("%d", len(m.projects.rows)) + t.faintText(" · o window")
+	}
 	if m.projects.query != "" {
 		right = "⌕ " + m.projects.query
 	}
@@ -152,7 +162,22 @@ func (m *Model) tableRow(row data.ProjectSlice, maxV float64, width int, cursor 
 		nameStyle = t.bold(t.Text)
 	}
 	name := fit(nameStyle.Render(row.Name), nameW)
+	if row.Catalog {
+		name = fit(t.dimText(row.Name), nameW)
+	}
 	value := fit(t.bold(t.Text).Render(data.HMM(row.Value)), valueW)
+	if row.Catalog {
+		value = fit(t.dimText("—"), valueW)
+	}
+
+	if row.Catalog {
+		last := ""
+		if !row.Last.IsZero() {
+			last = relativeDay(row.Last, m.now)
+		}
+		note := fmt.Sprintf("all-time %s", data.HMM(row.Lifetime))
+		return marker + name + value + fit(t.faintText(note), barW+aiW+gaps) + fit(t.faintText(last), lastW)
+	}
 
 	var bar string
 	humanPart := row.Value - row.AISeconds
@@ -199,15 +224,32 @@ func (m *Model) projectDetail(w, h int) block {
 	if !ok {
 		return t.panel("DETAIL", "", textBlock(t.dimText("  pick a project")), w, t.Accent)
 	}
-	proj, _ := m.ds.Projects[row.Name]
+	proj, ok := m.ds.Projects[row.Name]
+	if !ok || proj == nil {
+		proj = &data.Project{Name: row.Name}
+	}
 
+	last := t.faintText("never tracked")
+	if !row.Last.IsZero() {
+		last = t.dimText("last active ") + t.bold(t.Text).Render(relativeDay(row.Last, m.now))
+	}
 	head := []string{
 		t.bold(t.Text).Render(row.Name),
-		t.dimText("last active ") + t.bold(t.Text).Render(relativeDay(row.Last, m.now)),
+		last,
 	}
 
 	barW := minInt(w-6, 44)
 	splitBar := t.splitBar(int((row.Value-row.AISeconds)*10), int(row.AISeconds*10), barW, t.Human, t.AI)
+
+	if row.Catalog {
+		lifetime := statCell(t, "all-time", data.HMM(row.Lifetime))
+		empty := newBlockFromLines([]string{
+			"", t.faintText("  no time in this window"),
+			"", lifetime,
+			"", t.faintText("  o goes back to the window"),
+		})
+		return t.fillPanel("DETAIL", "", joinV(newBlockFromLines(head), textBlock(""), empty), w, h, t.Accent3)
+	}
 
 	stats := []string{
 		statCell(t, "time", data.HMM(row.Value)),

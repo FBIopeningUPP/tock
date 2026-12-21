@@ -98,6 +98,8 @@ type Model struct {
 
 	progress *stageTracker
 	projects projState
+	catalog  []htapi.CatalogProject
+	showAll  bool // Projects tab: include projects with no time in the window
 	crates   crateState
 	calendar calState
 	plan     planState
@@ -140,7 +142,25 @@ func New(client *htapi.Client, cfg *config.Config, rng daterange.Range, me htapi
 
 // Init kicks off the first fetch and the animation clock.
 func (m *Model) Init() tea.Cmd {
-	return tea.Batch(m.load(), tickCmd(), liveCmd(m.client))
+	return tea.Batch(m.load(), m.catalogCmd(), tickCmd(), liveCmd(m.client))
+}
+
+type catalogMsg struct {
+	list []htapi.CatalogProject
+	err  error
+}
+
+// catalogCmd pulls every project the account has ever tracked.
+func (m *Model) catalogCmd() tea.Cmd {
+	client := m.client
+	tz := m.loc.String()
+	now := m.now
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		list, err := client.Catalog(ctx, tz, now)
+		return catalogMsg{list: list, err: err}
+	}
 }
 
 func tickCmd() tea.Cmd {
@@ -202,6 +222,13 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.ds = msg.ds
 		m.refreshRows()
 		m.calendar.sync(m.ds)
+		return m, nil
+
+	case catalogMsg:
+		if msg.err == nil {
+			m.catalog = msg.list
+			m.refreshRows()
+		}
 		return m, nil
 
 	case liveMsg:

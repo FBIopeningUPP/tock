@@ -28,6 +28,7 @@ usage
   tock today                  today's time, one line
   tock hours   [range]        totals for a range
   tock projects [range]       per-project table
+  tock catalog                every project ever tracked, all-time hours
   tock plan     [range]       goal maths: hours left, needed per day
   tock export   [range]       write json + csv
   tock crates                 list saved crates (buckets of projects)
@@ -42,7 +43,7 @@ range
 
 flags
   -r, --range <expr>      date range (default 7d)
-  -g, --group <name>      count only a saved group
+  -g, --group <name>      count only a saved crate
   -p, --project a,b       count only these projects
       --ai                ai-coded time only
       --human             human time only
@@ -79,6 +80,8 @@ func Run(args []string) int {
 		return withFlags(rest, runHours)
 	case "projects", "ls":
 		return withFlags(rest, runProjects)
+	case "catalog", "all", "lifetime":
+		return withFlags(rest, runCatalog)
 	case "plan", "goal", "need":
 		return withFlags(rest, runPlan)
 	case "export":
@@ -354,6 +357,45 @@ func runProjects(fs *flags) int {
 		}
 		fmt.Printf("  %-26s %8s %8s %7s %10s\n", trunc(proj.Name, 26), data.HMM(proj.Value), data.HMM(proj.AISeconds), pct(share), last)
 	}
+	return 0
+}
+
+// runCatalog lists every project the account has ever tracked.
+func runCatalog(fs *flags) int {
+	cfg, client, _, err := setup()
+	if err != nil {
+		return fail(fs.jsonOut, err)
+	}
+	if fs.noCache {
+		client.DisableCache()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+	list, err := client.Catalog(ctx, cfg.Timezone, time.Now())
+	if err != nil {
+		return fail(fs.jsonOut, err)
+	}
+	total := 0.0
+	for _, p := range list {
+		total += p.Seconds
+	}
+	if fs.jsonOut {
+		rows := make([]map[string]any, 0, len(list))
+		for _, p := range list {
+			rows = append(rows, map[string]any{
+				"name": p.Name, "hours": round2(data.Hours(p.Seconds)), "last": p.Last,
+			})
+		}
+		return printJSON(map[string]any{
+			"projects": len(list), "total_hours": round2(data.Hours(total)), "all_time": rows,
+		})
+	}
+	fmt.Printf("%s  ·  %d projects\n\n", bold("all time"), len(list))
+	fmt.Printf("  %-30s %9s %10s\n", "PROJECT", "ALL TIME", "LAST")
+	for _, p := range list {
+		fmt.Printf("  %-30s %9s %10s\n", trunc(p.Name, 30), data.HMM(p.Seconds), p.Last)
+	}
+	fmt.Printf("\n  %-30s %9s\n", "total", data.HMM(total))
 	return 0
 }
 
@@ -836,7 +878,7 @@ func plural(n int, one, many string) string {
 
 const fishCompletion = `# tock fish completions — add to ~/.config/fish/completions/tock.fish
 complete -c tock -f
-complete -c tock -n '__fish_use_subcommand' -a 'today hours projects plan export crates groups doctor' -d 'tock command'
+complete -c tock -n '__fish_use_subcommand' -a 'today hours projects catalog plan export crates groups doctor' -d 'tock command'
 complete -c tock -n '__fish_use_subcommand' -a '7d 30d "this month" "last month"' -d 'range'
 complete -c tock -l range -s r -d 'date range' -a '7d 30d 90d today "this week" "this month"'
 complete -c tock -l group -s g -d 'saved crate (group)'
