@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -30,6 +31,7 @@ usage
   tock projects [range]       per-project table
   tock catalog                every project ever tracked, all-time hours
   tock status [--json]        today's hours, one line, for bars and prompts
+  tock goal [hours]           read or set the daily goal
   tock plan     [range]       goal maths: hours left, needed per day
   tock export   [range]       write json + csv
   tock crates                 list saved crates (buckets of projects)
@@ -85,11 +87,13 @@ func Run(args []string) int {
 		return withFlags(rest, runHours)
 	case "status", "bar", "now":
 		return withFlags(rest, runStatus)
+	case "goal":
+		return withFlags(rest, runGoal)
 	case "projects", "ls":
 		return withFlags(rest, runProjects)
 	case "catalog", "all", "lifetime":
 		return withFlags(rest, runCatalog)
-	case "plan", "goal", "need":
+	case "plan", "target", "need":
 		return withFlags(rest, runPlan)
 	case "export":
 		return withFlags(rest, runExport)
@@ -402,6 +406,69 @@ func runProjects(fs *flags) int {
 		fmt.Printf("  %-26s %8s %8s %7s %10s\n", trunc(proj.Name, 26), data.HMM(proj.Value), data.HMM(proj.AISeconds), pct(share), last)
 	}
 	return 0
+}
+
+// runGoal reads or sets the daily goal.
+func runGoal(fs *flags) int {
+	cfg, err := config.Load()
+	if err != nil {
+		return fail(fs.jsonOut, err)
+	}
+	value := strings.TrimSpace(fs.rangeExpr)
+	if value == "7d" {
+		value = ""
+	}
+	if value == "" {
+		if fs.jsonOut {
+			return printJSON(map[string]any{"goal_hours": cfg.DailyGoalHours})
+		}
+		fmt.Printf("%sh\n", trimZero(cfg.DailyGoalHours))
+		return 0
+	}
+	hours, err := parseHours(value)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "tock goal: %v\n", err)
+		return 2
+	}
+	cfg.DailyGoalHours = hours
+	if err := cfg.Save(); err != nil {
+		return fail(fs.jsonOut, err)
+	}
+	if fs.jsonOut {
+		return printJSON(map[string]any{"goal_hours": hours, "saved": true})
+	}
+	fmt.Printf("daily goal %sh\n", trimZero(hours))
+	return 0
+}
+
+func trimZero(v float64) string { return strings.TrimSuffix(fmt.Sprintf("%.1f", v), ".0") }
+
+// parseHours reads "6", "6h", "5.5", "90m" or "1h30".
+func parseHours(raw string) (float64, error) {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	s = strings.TrimSuffix(s, "hours")
+	s = strings.TrimSpace(strings.TrimSuffix(s, "hrs"))
+	s = strings.TrimSpace(strings.TrimSuffix(s, "hour"))
+	s = strings.TrimSpace(strings.TrimSuffix(s, "hr"))
+	if strings.HasSuffix(s, "m") {
+		mins, err := strconv.ParseFloat(strings.TrimSuffix(s, "m"), 64)
+		if err != nil {
+			return 0, fmt.Errorf("could not read %q as hours", raw)
+		}
+		s = strconv.FormatFloat(mins/60, 'f', -1, 64)
+	}
+	s = strings.TrimSuffix(s, "h")
+	if v, ok := strings.CutSuffix(s, "h"); ok {
+		s = v
+	}
+	hours, err := strconv.ParseFloat(strings.TrimSpace(s), 64)
+	if err != nil {
+		return 0, fmt.Errorf("could not read %q as hours", raw)
+	}
+	if hours <= 0 || hours > 24 {
+		return 0, fmt.Errorf("a daily goal must be between 0 and 24 hours")
+	}
+	return math.Round(hours*100) / 100, nil
 }
 
 // runStatus prints today's progress in one line for bars and prompts.

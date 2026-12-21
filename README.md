@@ -146,6 +146,8 @@ instead of asking it to guess:
 tock today                                   # today, one line
 tock status                                  # today + goal, for status bars
 tock status --json                           # {"today":"1h 48m","percent":"45%",...}
+tock goal 6                                  # set the daily goal (5.5, 6h, 240m all work)
+tock goal                                    # read it back
 tock hours 7d                                # range summary
 tock projects "this month"                   # per-project table
 tock hours 30d --group payaki --json         # machine readable
@@ -173,6 +175,19 @@ summary instead of opening the TUI.
 `tock status --json` gives the same as data — `today`, `today_hours`, `goal_hours`, `progress`,
 `percent`, `updated` and today's top `projects` — in about 15ms from cache, so a widget can poll it
 every minute without waking the network each time.
+
+## Daily goal
+
+One number sets the whole app's sense of "on track": `daily_goal_hours` in the config file, which the
+Overview ring, the Caelestia widget and `tock status` all read.
+
+```sh
+tock goal 6        # 5.5, 6h, 90m and 1h30 all parse
+tock goal          # 6h
+```
+
+In the TUI, `p` opens the plan sheet where a saved goal with a deadline gives you the burndown, and
+`?` explains the keys.
 
 ## Config
 

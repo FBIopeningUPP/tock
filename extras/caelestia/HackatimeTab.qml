@@ -15,8 +15,10 @@ Item {
 
     property var stats: ({})
     property string failure: ""
+    property bool saving: false
+    readonly property bool hasData: stats.today !== undefined
 
-    readonly property real progress: Math.max(0, Math.min(1, stats.progress ?? 0))
+    readonly property real progress: hasData ? Math.max(0, Math.min(1, stats.progress ?? 0)) : 0
     readonly property string today: stats.today ?? "—"
     readonly property var projects: stats.projects ?? []
     readonly property real goalHours: stats.goal_hours ?? 0
@@ -28,6 +30,18 @@ Item {
     function refresh(): void {
         if (!proc.running)
             proc.running = true;
+    }
+
+    function setGoal(hours: real): void {
+        const next = Math.max(0.5, Math.min(24, Math.round(hours * 2) / 2));
+        saving = true;
+        goalProc.command = ["tock", "goal", next.toString()];
+        if (!goalProc.running)
+            goalProc.running = true;
+    }
+
+    function nudge(delta: real): void {
+        setGoal(root.goalHours + delta);
     }
 
     function hours(v: real): string {
@@ -78,6 +92,18 @@ Item {
         }
     }
 
+    Process {
+        id: goalProc
+
+        onExited: (code, status) => {
+            root.saving = false;
+            if (code === 0)
+                root.refresh();
+            else
+                root.failure = `could not save the goal (${code})`;
+        }
+    }
+
     ColumnLayout {
         id: layout
 
@@ -124,7 +150,7 @@ Item {
 
                 StyledText {
                     anchors.centerIn: parent
-                    text: root.stats.percent ?? "0%"
+                    text: root.hasData ? root.stats.percent ?? "" : ""
                     font: Tokens.font.body.builders.large.size(22).weight(Font.DemiBold).build()
                     color: Colours.palette.m3onSurface
                 }
@@ -139,7 +165,7 @@ Item {
             radius: Tokens.rounding.extraLarge
             color: Colours.palette.m3surfaceContainerHigh
 
-            RowLayout {
+            ColumnLayout {
                 id: details
 
                 anchors.left: parent.left
@@ -147,59 +173,117 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 anchors.leftMargin: Tokens.padding.largeIncreased
                 anchors.rightMargin: Tokens.padding.largeIncreased
-                spacing: Tokens.spacing.largeIncreased
+                spacing: Tokens.spacing.medium
 
-                Column {
-                    spacing: Tokens.spacing.extraSmall
-
-                    StyledText {
-                        text: root.today
-                        font: Tokens.font.body.builders.large.size(44).weight(Font.DemiBold).build()
-                        color: Colours.palette.m3onSurface
-                    }
-
-                    StyledText {
-                        text: `${Tr.tr("coded today")} · ${Tr.tr("goal")} ${root.hours(root.goalHours)}`
-                        font: Tokens.font.body.small
-                        color: Colours.palette.m3onSurfaceVariant
-                    }
-                }
-
-                Item {
+                RowLayout {
                     Layout.fillWidth: true
-                }
+                    spacing: Tokens.spacing.largeIncreased
 
-                Column {
-                    spacing: Tokens.spacing.extraSmall
+                    Column {
+                        spacing: Tokens.spacing.extraSmall
 
-                    StyledText {
-                        text: root.leftHours > 0 ? root.hours(root.leftHours) : Tr.tr("goal reached")
-                        font: Tokens.font.body.builders.medium.weight(Font.DemiBold).build()
-                        color: root.leftHours > 0 ? Colours.palette.m3primary : Colours.palette.m3tertiary
+                        StyledText {
+                            text: root.hasData ? root.today : "—"
+                            font: Tokens.font.body.builders.large.size(44).weight(Font.DemiBold).build()
+                            color: Colours.palette.m3onSurface
+                        }
+
+                        StyledText {
+                            text: Tr.tr("coded today")
+                            font: Tokens.font.body.small
+                            color: Colours.palette.m3onSurfaceVariant
+                        }
                     }
 
+                    Item {
+                        Layout.fillWidth: true
+                    }
+
+                    Column {
+                        spacing: Tokens.spacing.extraSmall
+
+                        StyledText {
+                            text: !root.hasData ? "—" : root.leftHours > 0 ? root.hours(root.leftHours) : Tr.tr("goal reached")
+                            font: Tokens.font.body.builders.medium.weight(Font.DemiBold).build()
+                            color: root.leftHours > 0 ? Colours.palette.m3primary : Colours.palette.m3tertiary
+                        }
+
+                        StyledText {
+                            text: !root.hasData ? Tr.tr("today") : root.leftHours > 0 ? Tr.tr("left today") : "✓"
+                            font: Tokens.font.body.small
+                            color: Colours.palette.m3onSurfaceVariant
+                        }
+                    }
+
+                    Column {
+                        spacing: Tokens.spacing.extraSmall
+
+                        StyledText {
+                            Layout.maximumWidth: 200
+                            text: root.projects.length > 0 ? root.projects[0].name : "—"
+                            font: Tokens.font.body.builders.medium.weight(Font.DemiBold).build()
+                            color: Colours.palette.m3onSurface
+                            elide: Text.ElideRight
+                        }
+
+                        StyledText {
+                            text: Tr.tr("top project")
+                            font: Tokens.font.body.small
+                            color: Colours.palette.m3onSurfaceVariant
+                        }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Tokens.spacing.small
+
                     StyledText {
-                        text: root.leftHours > 0 ? Tr.tr("left today") : "✓"
+                        text: Tr.tr("daily goal")
                         font: Tokens.font.body.small
                         color: Colours.palette.m3onSurfaceVariant
                     }
-                }
 
-                Column {
-                    spacing: Tokens.spacing.extraSmall
+                    IconButton {
+                        type: IconButton.Text
+                        icon: "remove"
+                        font: Tokens.font.icon.builders.small.build()
+                        onClicked: root.nudge(-0.5)
+                    }
 
                     StyledText {
-                        Layout.maximumWidth: 200
-                        text: root.projects.length > 0 ? root.projects[0].name : "—"
+                        Layout.preferredWidth: 48
+                        horizontalAlignment: Text.AlignHCenter
+                        text: root.hasData ? root.hours(root.goalHours) : "—"
                         font: Tokens.font.body.builders.medium.weight(Font.DemiBold).build()
                         color: Colours.palette.m3onSurface
-                        elide: Text.ElideRight
                     }
 
-                    StyledText {
-                        text: Tr.tr("top project")
-                        font: Tokens.font.body.small
-                        color: Colours.palette.m3onSurfaceVariant
+                    IconButton {
+                        type: IconButton.Text
+                        icon: "add"
+                        font: Tokens.font.icon.builders.small.build()
+                        onClicked: root.nudge(0.5)
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                    }
+
+                    Repeater {
+                        model: [2, 4, 6, 8]
+
+                        delegate: TextButton {
+                            id: presetButton
+
+                            required property var modelData
+
+                            isToggle: false
+                            text: `${presetButton.modelData}h`
+                            type: Math.abs(root.goalHours - presetButton.modelData) < 0.01 ? TextButton.Tonal : TextButton.Text
+                            font: Tokens.font.body.small
+                            onClicked: root.setGoal(presetButton.modelData)
+                        }
                     }
                 }
             }
@@ -259,7 +343,7 @@ Item {
                 }
 
                 StyledText {
-                    visible: root.projects.length === 0
+                    visible: root.hasData && root.projects.length === 0
                     text: Tr.tr("nothing tracked yet today")
                     font: Tokens.font.body.small
                     color: Colours.palette.m3onSurfaceVariant
