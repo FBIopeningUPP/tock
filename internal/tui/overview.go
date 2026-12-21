@@ -369,16 +369,15 @@ func (m *Model) cardProjects(w, h int) block {
 func (m *Model) projectRow(row data.ProjectSlice, maxV float64, w int, cursor bool) (string, int, int) {
 	t := m.theme
 	selected := m.sel[row.Name] || (m.group != "" && m.inSelection(row.Name))
-	marker := " "
-	if selected {
-		marker = t.fg(t.Accent3).Render("◆")
-	}
+	cursorCell := " "
 	if cursor {
-		marker = t.fg(t.Accent2).Render("▌") + marker
-	} else {
-		marker = " " + marker
+		cursorCell = paint("▌", t.Accent2)
 	}
-	marker += " "
+	selCell := " "
+	if selected {
+		selCell = paint("◆", t.Accent3)
+	}
+	marker := cursorCell + selCell + " "
 	nameW := 20
 	if w > 60 {
 		nameW = 26

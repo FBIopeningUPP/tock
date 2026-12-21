@@ -349,3 +349,44 @@ func TestInteractions(t *testing.T) {
 		t.Fatalf("range end = %s", got)
 	}
 }
+
+func TestCrateRowsCombineProjects(t *testing.T) {
+	m := loadModel(t, newTestModel(t, 170, 48))
+	m.cfg.PutGroup(config.Group{Name: "core", Projects: []string{"payaki-core", "payaki-ui"}})
+	m.cfg.PutGroup(config.Group{Name: "side", Projects: []string{"side-quest"}})
+	m.cfg.Goals = append(m.cfg.Goals, config.Goal{Name: "core", Projects: []string{"payaki-core", "payaki-ui"}, Target: 400})
+
+	rows := m.crateRows()
+	if len(rows) != 2 {
+		t.Fatalf("want 2 crates, got %d", len(rows))
+	}
+	var core crateRow
+	for _, r := range rows {
+		if r.group.Name == "core" {
+			core = r
+		}
+	}
+	want := m.ds.Projects["payaki-core"].Seconds + m.ds.Projects["payaki-ui"].Seconds
+	if core.seconds != want {
+		t.Fatalf("crate hours = %v, want %v", core.seconds, want)
+	}
+	if core.ai != m.ds.Projects["payaki-core"].AISeconds+m.ds.Projects["payaki-ui"].AISeconds {
+		t.Fatalf("crate ai = %v", core.ai)
+	}
+	if core.goal == nil || core.progress <= 0 {
+		t.Fatalf("goal progress not attached: %+v", core.goal)
+	}
+	if rows[0].seconds < rows[1].seconds {
+		t.Fatalf("crates not sorted by hours: %v then %v", rows[0].seconds, rows[1].seconds)
+	}
+
+	m.tab = TabCrates
+	m.crates.cursor = 0
+	out := m.View()
+	if !strings.Contains(out, "core") {
+		t.Fatalf("crates view misses the crate name")
+	}
+	if !strings.Contains(out, "SHARE") {
+		t.Fatalf("crates view misses the share strip")
+	}
+}

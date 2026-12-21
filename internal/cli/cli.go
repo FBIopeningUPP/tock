@@ -30,9 +30,9 @@ usage
   tock projects [range]       per-project table
   tock plan     [range]       goal maths: hours left, needed per day
   tock export   [range]       write json + csv
-  tock groups                 list saved groups
-  tock groups add <name> <a,b,c>
-  tock groups rm <name>
+  tock crates                 list saved crates (buckets of projects)
+  tock crates add <name> <a,b,c>
+  tock crates rm <name>
   tock doctor                 check the API key and endpoints
   tock version
 
@@ -83,7 +83,7 @@ func Run(args []string) int {
 		return withFlags(rest, runPlan)
 	case "export":
 		return withFlags(rest, runExport)
-	case "groups":
+	case "crates", "bucket", "buckets":
 		return runGroups(rest)
 	case "doctor", "check":
 		return runDoctor(rest)
@@ -129,8 +129,10 @@ func withFlags(args []string, fn func(*flags) int) int {
 	set.SetOutput(os.Stderr)
 	set.StringVar(&fs.rangeExpr, "range", "7d", "date range")
 	set.StringVar(&fs.rangeExpr, "r", "7d", "date range")
-	set.StringVar(&fs.group, "group", "", "saved group")
-	set.StringVar(&fs.group, "g", "", "saved group")
+	set.StringVar(&fs.group, "group", "", "saved crate (group)")
+	set.StringVar(&fs.group, "g", "", "saved crate (group)")
+	set.StringVar(&fs.group, "crate", "", "saved crate (group)")
+	set.StringVar(&fs.group, "c", "", "saved crate (group)")
 	proj := set.String("project", "", "comma separated projects")
 	projShort := set.String("p", "", "comma separated projects")
 	ai := set.Bool("ai", false, "ai only")
@@ -177,7 +179,7 @@ func withFlags(args []string, fn func(*flags) int) int {
 // "tock hours 7d --group payaki" works in any order.
 func splitArgs(args []string) (flags, positional []string) {
 	takesValue := map[string]bool{
-		"-r": true, "--range": true, "-g": true, "--group": true,
+		"-r": true, "--range": true, "-g": true, "--group": true, "-c": true, "--crate": true,
 		"-p": true, "--project": true, "--target": true, "--by": true,
 		"--days": true, "-o": true, "--out": true, "--format": true,
 	}
@@ -595,7 +597,7 @@ func runGroups(args []string) int {
 	}
 	if len(args) == 0 {
 		if len(cfg.Groups) == 0 {
-			fmt.Println("no groups yet — tock groups add payaki hct,lyra,milkshift")
+			fmt.Println("no crates yet — tock crates add payaki hct,lyra,milkshift")
 			return 0
 		}
 		for _, g := range cfg.Groups {
@@ -619,7 +621,7 @@ func runGroups(args []string) int {
 		if err := cfg.Save(); err != nil {
 			return fail(false, err)
 		}
-		fmt.Printf("saved group %s (%d projects)\n", args[1], len(projects))
+		fmt.Printf("saved crate %s (%d projects)\n", args[1], len(projects))
 	case "rm", "remove", "delete":
 		if len(args) < 2 {
 			return 2
@@ -636,7 +638,7 @@ func runGroups(args []string) int {
 		}
 		fmt.Printf("removed %s\n", args[1])
 	default:
-		fmt.Fprintln(os.Stderr, "usage: tock groups [add|rm] ...")
+		fmt.Fprintln(os.Stderr, "usage: tock crates [add|rm] ...")
 		return 2
 	}
 	return 0
@@ -834,10 +836,11 @@ func plural(n int, one, many string) string {
 
 const fishCompletion = `# tock fish completions — add to ~/.config/fish/completions/tock.fish
 complete -c tock -f
-complete -c tock -n '__fish_use_subcommand' -a 'today hours projects plan export groups doctor' -d 'tock command'
+complete -c tock -n '__fish_use_subcommand' -a 'today hours projects plan export crates groups doctor' -d 'tock command'
 complete -c tock -n '__fish_use_subcommand' -a '7d 30d "this month" "last month"' -d 'range'
 complete -c tock -l range -s r -d 'date range' -a '7d 30d 90d today "this week" "this month"'
-complete -c tock -l group -s g -d 'saved group'
+complete -c tock -l group -s g -d 'saved crate (group)'
+complete -c tock -l crate -s c -d 'saved crate (group)'
 complete -c tock -l project -s p -d 'projects'
 complete -c tock -l ai -d 'ai time only'
 complete -c tock -l human -d 'human time only'

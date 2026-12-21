@@ -56,6 +56,12 @@ func (m *Model) overlayBox(w int) block {
 		return m.paletteSheet(w)
 	case overlayNewGroup:
 		return m.newGroupSheet(w)
+	case overlayCrateName:
+		return m.crateNameSheet(w)
+	case overlayCratePick:
+		return m.cratePickSheet(w)
+	case overlayCrateDelete:
+		return m.crateDeleteSheet(w)
 	case overlayHelp:
 		return m.helpSheet(w)
 	case overlayExport:
@@ -65,6 +71,53 @@ func (m *Model) overlayBox(w int) block {
 }
 
 func (m *Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.overlay == overlayCrateDelete {
+		name := m.input
+		m.closeOverlay()
+		if msg.String() == "y" {
+			return m.deleteCrate(name)
+		}
+		return m, nil
+	}
+	if m.overlay == overlayCratePick {
+		items := m.cratePickerItems()
+		switch msg.String() {
+		case "up", "k", "ctrl+p":
+			m.crates.memberCursor = clamp(m.crates.memberCursor-1, 0, maxInt(len(items)-1, 0))
+			return m, nil
+		case "down", "j", "ctrl+n", "tab":
+			m.crates.memberCursor = clamp(m.crates.memberCursor+1, 0, maxInt(len(items)-1, 0))
+			return m, nil
+		case " ":
+			if len(items) > 0 {
+				name := items[clamp(m.crates.memberCursor, 0, len(items)-1)]
+				m.crates.member[name] = !m.crates.member[name]
+			}
+			return m, nil
+		case "backspace":
+			r := []rune(m.crates.memberQuery)
+			if len(r) > 0 {
+				m.crates.memberQuery = string(r[:len(r)-1])
+			}
+			m.crates.memberCursor = 0
+			return m, nil
+		case "ctrl+u":
+			m.crates.memberQuery = ""
+			m.crates.memberCursor = 0
+			return m, nil
+		case "esc", "ctrl+c":
+			m.closeOverlay()
+			return m, nil
+		case "enter":
+			return m.saveCrateMembers()
+		}
+		if len(msg.Runes) > 0 {
+			m.crates.memberQuery += string(msg.Runes)
+			m.crates.memberCursor = 0
+			return m, nil
+		}
+		return m, nil
+	}
 	switch msg.String() {
 	case "esc", "ctrl+c":
 		m.closeOverlay()
@@ -183,6 +236,12 @@ func (m *Model) submitOverlay() (tea.Model, tea.Cmd) {
 
 	case overlayNewGroup:
 		return m.submitNewGroup()
+
+	case overlayCrateName:
+		return m.submitCrateName()
+
+	case overlayCratePick:
+		return m.saveCrateMembers()
 
 	case overlayExport:
 		return m.exportData()
@@ -425,7 +484,7 @@ func (m *Model) helpSheet(w int) block {
 	boxW := minInt(w-4, 86)
 	left := []string{
 		t.label("navigation"),
-		t.keycap("1-5 / tab", "switch views"),
+		t.keycap("1-6 / tab", "switch views"),
 		t.keycap("↑ ↓ j k", "move cursor"),
 		t.keycap("space", "add project to the combined total"),
 		t.keycap("enter", "focus one project / apply"),
@@ -438,6 +497,13 @@ func (m *Model) helpSheet(w int) block {
 		t.keycap("click day", "calendar day detail"),
 	}
 	right := []string{
+		t.label("crates"),
+		t.keycap("3", "crates tab"),
+		t.keycap("n", "new crate"),
+		t.keycap("m", "members"),
+		t.keycap("e / x", "rename / delete"),
+		t.keycap("enter", "make a crate active"),
+		"",
 		t.label("time & filters"),
 		t.keycap("r", "date range"),
 		t.keycap("a", "ai / human filter"),
@@ -623,7 +689,7 @@ func (m *Model) renderOverlay(base block) string {
 	if len(box.lines) == 0 {
 		return base.render()
 	}
-	keep := len(base.lines) - len(box.lines) - 1
+	keep := (len(base.lines) - len(box.lines)) / 2
 	if keep < 3 {
 		keep = 3
 	}

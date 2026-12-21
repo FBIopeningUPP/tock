@@ -22,15 +22,16 @@ type Tab int
 const (
 	TabOverview Tab = iota
 	TabProjects
+	TabCrates
 	TabCalendar
 	TabPlan
 	TabAI
 	tabCount
 )
 
-var tabTitles = []string{"Overview", "Projects", "Calendar", "Plan", "AI"}
+var tabTitles = []string{"Overview", "Projects", "Crates", "Calendar", "Plan", "AI"}
 
-var tabIcons = []string{"◈", "▤", "▦", "◷", "✦"}
+var tabIcons = []string{"◈", "▤", "▣", "▦", "◷", "✦"}
 
 type loadedMsg struct {
 	ds  *data.Dataset
@@ -61,6 +62,9 @@ const (
 	overlayHelp
 	overlayExport
 	overlayNewGroup
+	overlayCrateName
+	overlayCratePick
+	overlayCrateDelete
 )
 
 // Model is the root Bubble Tea model.
@@ -94,6 +98,7 @@ type Model struct {
 
 	progress *stageTracker
 	projects projState
+	crates   crateState
 	calendar calState
 	plan     planState
 	ai       aiState
@@ -126,6 +131,7 @@ func New(client *htapi.Client, cfg *config.Config, rng daterange.Range, me htapi
 	m.hits = &hitStore{}
 	m.progress = &stageTracker{}
 	m.projects = newProjState()
+	m.crates = newCrateState()
 	m.calendar = newCalState(rng.To)
 	m.plan = newPlanState(cfg)
 	m.ai = newAIState()
@@ -276,6 +282,13 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.overlay != overlayNone {
 		return m.handleOverlayKey(msg)
 	}
+	// The crates tab owns a few keys the rest of the app also uses (e, m, n, x).
+	if m.tab == TabCrates {
+		switch msg.String() {
+		case "n", "e", "x", "m", "c", "enter", "space", "j", "k", "up", "down":
+			return m.updateCrates(msg)
+		}
+	}
 	switch msg.String() {
 	case "ctrl+c", "q":
 		return m, tea.Quit
@@ -295,7 +308,7 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "shift+tab":
 		m.tab = (m.tab + tabCount - 1) % tabCount
 		return m, nil
-	case "1", "2", "3", "4", "5":
+	case "1", "2", "3", "4", "5", "6":
 		i := int(msg.String()[0] - '1')
 		if i >= 0 && i < int(tabCount) {
 			m.tab = Tab(i)
@@ -336,6 +349,8 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch m.tab {
 	case TabProjects:
 		return m.updateProjects(msg)
+	case TabCrates:
+		return m.updateCrates(msg)
 	case TabCalendar:
 		return m.updateCalendar(msg)
 	case TabPlan:
@@ -401,6 +416,8 @@ func (m *Model) scrollBy(delta int) (tea.Model, tea.Cmd) {
 	switch m.tab {
 	case TabProjects:
 		m.projects.move(delta)
+	case TabCrates:
+		m.crates.cursor = clamp(m.crates.cursor+delta, 0, maxInt(len(m.cfg.Groups)-1, 0))
 	case TabAI:
 		m.ai.cursor = clamp(m.ai.cursor+delta, 0, maxInt(len(m.aiRows())-1, 0))
 	case TabCalendar:
@@ -512,6 +529,8 @@ func (m *Model) View() string {
 	switch m.tab {
 	case TabProjects:
 		content = m.viewProjects(m.width, contentHeight)
+	case TabCrates:
+		content = m.viewCrates(m.width, contentHeight)
 	case TabCalendar:
 		content = m.viewCalendar(m.width, contentHeight)
 	case TabPlan:
@@ -637,10 +656,11 @@ func (m *Model) viewTabs() block {
 func (m *Model) viewFooter() block {
 	t := m.theme
 	hints := []string{
-		t.keycap("1-5", "views"),
+		t.keycap("1-6", "views"),
 		t.keycap("r", "range"),
 		t.keycap("space", "combine"),
 		t.keycap("a", "ai filter"),
+		t.keycap("3", "crates"),
 		t.keycap("g", "groups"),
 		t.keycap("p", "plan"),
 		t.keycap("?", "help"),

@@ -131,15 +131,15 @@ func (m *Model) projectTable(w, h int) block {
 
 func (m *Model) tableRow(row data.ProjectSlice, maxV float64, width int, cursor bool, nameW int) string {
 	t := m.theme
-	marker := "  "
-	if m.sel[row.Name] || (m.group != "" && m.inSelection(row.Name)) {
-		marker = t.fg(t.Accent3).Render("◆ ")
-	}
+	cursorCell := " "
 	if cursor {
-		marker = t.fg(t.Accent2).Render("▌") + marker[1:]
-	} else {
-		marker = " " + marker
+		cursorCell = paint("▌", t.Accent2)
 	}
+	selCell := " "
+	if m.sel[row.Name] || (m.group != "" && m.inSelection(row.Name)) {
+		selCell = paint("◆", t.Accent3)
+	}
+	marker := cursorCell + selCell + " "
 
 	const valueW, aiW, lastW, gaps = 9, 8, 11, 2
 	barW := width - 3 - nameW - valueW - aiW - lastW - gaps

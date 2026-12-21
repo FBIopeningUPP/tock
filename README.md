@@ -20,6 +20,8 @@ tock
 
 ![overview](docs/overview.png)
 
+![crates](docs/crates.png)
+
 ## Install
 
 ```sh
@@ -73,9 +75,28 @@ and `@5` limits the plan to five days a week so rest days are not counted as zer
 | --- | --- | --- |
 | `1` | **Overview** | today's clock as block digits against your daily goal, the range trend, project allocation with the AI slice shaded, year heatmap |
 | `2` | **Projects** | sortable table (`s`), search (`/`), detail panel with languages, editors and per-day trend |
-| `3` | **Calendar** | two-month heat calendar, click any day for its projects, `enter` sets the range to that day |
-| `4` | **Plan** | goal maths, burndown against an ideal pace, suggested per-day hours, saved goals |
-| `5` | **AI** | AI vs human split per project, models used, tokens in/out, Lapse-agent time |
+| `3` | **Crates** | buckets of projects that count as one number — share bar, per-crate goal progress, members |
+| `4` | **Calendar** | two-month heat calendar, click any day for its projects, `enter` sets the range to that day |
+| `5` | **Plan** | goal maths, burndown against an ideal pace, suggested per-day hours, saved goals |
+| `6` | **AI** | AI vs human split per project, models used, tokens in/out, Lapse-agent time |
+
+## Crates
+
+A crate is a named bucket of projects — the thing you actually work on, which rarely fits in one
+Hackatime project. A crate's hours are the sum of its members, and it works everywhere a project
+does: `-c payaki` on the command line, or the crate's line in every view.
+
+Press `3` for the crates tab:
+
+- `n` makes a crate, type a name, then tick the projects it holds (`space`), filter by typing, `enter` saves
+- `a` edits the members of the selected crate, `e` renames it, `x` deletes it (`y` confirms)
+- `enter` on a crate makes it the active filter, so the rest of the app only counts its projects
+- the strip along the top shows how much of the window lives in crates and which slices are unclaimed
+
+The crate's panel shows the combined hours, its AI slice, progress against a saved goal, a per-day
+histogram and each member's contribution, so a crate that is 90% one project is obvious.
+
+Crates are the same object the config file calls `[[groups]]`; `tock groups` still works.
 
 `a` cycles the time filter: **all → human only → AI only**. Every number in every view follows it,
 so "how much did *I* actually write" is one keypress.
@@ -108,11 +129,12 @@ tock hours 30d --group payaki --json         # machine readable
 tock plan --target 100 --by 2026-12-31       # goal maths
 tock plan --group payaki --json
 tock export 30d                              # tock-<from>_<to>.{json,csv}
-tock groups add payaki hct,lyris,milkshift   # saved groups
+tock crates add payaki hct,lyris,milkshift   # saved crates
+tock crates                                  # list crates and their members
 tock doctor                                  # key source, account, API health
 ```
 
-`--ai` / `--human` mirror the TUI filter, `--no-cache` forces a refetch. Piped output prints the
+`--crate` / `-c` picks a crate wherever `--group` / `-g` does. `--ai` / `--human` mirror the TUI filter, `--no-cache` forces a refetch. Piped output prints the
 summary instead of opening the TUI.
 
 ## Config
@@ -135,7 +157,7 @@ deadline = "2026-12-31"
 days_per_week = 6
 ```
 
-The TUI writes this file when you save a group (`g`, then `n`) or a goal (`s` in Plan).
+The TUI writes this file when you save a crate (`3`, then `n`) or a goal (`s` in Plan).
 
 ## How the numbers are made
 
