@@ -1,0 +1,152 @@
+# tock
+
+A terminal cockpit for [Hackatime](https://hackatime.hackclub.com): today's clock, project totals,
+AI-vs-human splits, a year of activity, and the only thing that actually matters when an event
+deadline is coming — **how many hours you still need per day**.
+
+Built in Go with [Bubble Tea](https://github.com/charmbracelet/bubbletea), so it is one static
+binary, starts instantly, and works with the mouse in Kitty, Ghostty, WezTerm, tmux and anything
+else that speaks xterm.
+
+```
+tock
+```
+
+```
+ ▚ tock  your name                                     ● TODAY 4h 12m   ⚡ 22 day streak
+  ◷ 16 Dec – 22 Dec (7d)   AI: all   ◆ payaki
+  ◈ Overview  ▤ Projects  ▦ Calendar  ◷ Plan  ✦ AI
+```
+
+![overview](docs/overview.png)
+
+## Install
+
+```sh
+./install.sh          # builds with go, installs to ~/.local/bin, adds fish completions
+```
+
+or by hand:
+
+```sh
+go build -o ~/.local/bin/tock ./cmd/tock
+cp completions/tock.fish ~/.config/fish/completions/
+```
+
+`tock` never writes to `~/.wakatime.cfg`, `~/.wakatime/` or any Hackatime config. It reads the API
+key from, in order:
+
+1. `$HACKATIME_API_KEY`
+2. `~/.wakatime.cfg` (or `$WAKATIME_HOME/.wakatime.cfg`)
+3. `~/.config/hackatime-desktop/config.json`
+
+Run `tock doctor` to see which one it picked.
+
+## The idea
+
+Events like Payaki want one number across several projects: hours built, hours left, hours per
+day. So tock treats your projects as ingredients:
+
+* **Escape** clears every filter and counts all projects.
+* **space** on a project adds it to the running total — the header, trend and plan all follow it.
+* **g** saves that selection as a named **group** (`payaki`, `hackclub`, whatever) and switches
+  between groups with one keystroke.
+* **p** sets a **goal**: `100 by dec 31`, and tock answers *hours left, hours needed per day,
+  whether your current pace gets there, and a day-by-day schedule*.
+
+```
+╭─ GOAL ───────────────────────────────────────────── draft · press p ─╮
+│ 28.7h / 100h    ON TRACK                                            │
+│ ███████████░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░░  29%                  │
+│ LEFT 71.3h   NEED 2.3h/day   DAYS 31 of 31                          │
+│ PACE 4.1h/day  ·  100% of days active @ 4.1h                        │
+│ ✓ 55.9h of slack before 21 Jan                                      │
+╰─────────────────────────────────────────────────────────────────────╯
+```
+
+The schedule weights days by when you actually work — weekends heavier if that is how you roll —
+and `@5` limits the plan to five days a week so rest days are not counted as zero-hour days.
+
+## Views
+
+| key | view | what it is for |
+| --- | --- | --- |
+| `1` | **Overview** | today's clock as block digits against your daily goal, the range trend, project allocation with the AI slice shaded, year heatmap |
+| `2` | **Projects** | sortable table (`s`), search (`/`), detail panel with languages, editors and per-day trend |
+| `3` | **Calendar** | two-month heat calendar, click any day for its projects, `enter` sets the range to that day |
+| `4` | **Plan** | goal maths, burndown against an ideal pace, suggested per-day hours, saved goals |
+| `5` | **AI** | AI vs human split per project, models used, tokens in/out, Lapse-agent time |
+
+`a` cycles the time filter: **all → human only → AI only**. Every number in every view follows it,
+so "how much did *I* actually write" is one keypress.
+
+## Ranges
+
+`r` opens the range prompt. Type what you mean:
+
+```
+today       7d        30d        this week      last month
+2026-06-10..2026-06-11          dec 15 - dec 21
+since jul 1                    all time
+```
+
+## Mouse
+
+Click a tab, click a project to add it to the total, scroll lists, click a calendar day, click a
+preset in the range sheet. `?` shows the full key map.
+
+## Command line
+
+Everything in the TUI is also scriptable, which is handy when you want an agent to fetch hours
+instead of asking it to guess:
+
+```sh
+tock today                                   # today, one line
+tock hours 7d                                # range summary
+tock projects "this month"                   # per-project table
+tock hours 30d --group payaki --json         # machine readable
+tock plan --target 100 --by 2026-12-31       # goal maths
+tock plan --group payaki --json
+tock export 30d                              # tock-<from>_<to>.{json,csv}
+tock groups add payaki hct,lyris,milkshift   # saved groups
+tock doctor                                  # key source, account, API health
+```
+
+`--ai` / `--human` mirror the TUI filter, `--no-cache` forces a refetch. Piped output prints the
+summary instead of opening the TUI.
+
+## Config
+
+`~/.config/tock/config.toml` holds groups, goals and the daily goal:
+
+```toml
+daily_goal_hours = 4
+timezone = "Asia/Kolkata"
+
+[[groups]]
+name = "payaki"
+projects = ["hct", "milkshift", "casinc"]
+
+[[goals]]
+name = "payaki"
+projects = ["hct", "milkshift", "casinc"]
+target_hours = 100
+deadline = "2026-12-31"
+days_per_week = 6
+```
+
+The TUI writes this file when you save a group (`g`, then `n`) or a goal (`s` in Plan).
+
+## How the numbers are made
+
+Hackatime's own day summaries and stats endpoints are authoritative for hours. Heartbeats are
+fetched for the AI split, models and tokens; a gap between two heartbeats in the same project
+counts at most 120 seconds, which is the same rule Hackatime uses. Responses are cached under
+`~/.cache/tock` — finished days forever, today's slice for 45 seconds.
+
+## Developing
+
+```sh
+go test ./...     # parser, aggregation, plan maths, layout and colour tests
+go vet ./...
+```

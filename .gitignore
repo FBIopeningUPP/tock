@@ -1,0 +1,15 @@
+# build output
+/tock
+/bin/
+*.exe
+
+# local exports
+tock-*.json
+tock-*.csv
+
+# editor / OS
+.DS_Store
+*.swp
+
+# capy workspace marker
+.capy-managed.json
