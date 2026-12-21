@@ -390,3 +390,17 @@ func TestCrateRowsCombineProjects(t *testing.T) {
 		t.Fatalf("crates view misses the share strip")
 	}
 }
+
+func TestEmptyCrateShowsNoMembers(t *testing.T) {
+	m := loadModel(t, newTestModel(t, 170, 48))
+	m.cfg.PutGroup(config.Group{Name: "blank"})
+	m.tab = TabCrates
+	m.crates.cursor = 0
+	out := m.View()
+	if strings.Contains(out, "payaki-core") {
+		t.Fatalf("an empty crate listed every project as a member")
+	}
+	if !strings.Contains(out, "add") {
+		t.Fatalf("empty crate lost its hint")
+	}
+}

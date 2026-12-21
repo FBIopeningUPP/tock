@@ -395,7 +395,12 @@ func (m Model) crateDetail(w, h int) block {
 	}
 	idx := clamp(m.crates.cursor, 0, len(rows)-1)
 	row := rows[idx]
-	picked := m.ds.Pick(row.group.Projects, m.mode)
+	// An empty name list means "every project" to Pick, which is not what an
+	// empty crate should show.
+	picked := data.Picked{}
+	if len(row.group.Projects) > 0 {
+		picked = m.ds.Pick(row.group.Projects, m.mode)
+	}
 
 	head := gradientBold(data.HMM(row.seconds), t.Accent2, t.Accent) + "   " +
 		t.dimText(plural(len(row.group.Projects), "project", "projects"))
@@ -445,7 +450,7 @@ func (m Model) crateDetail(w, h int) block {
 		maxV = maxFloat(maxV, proj.Value)
 	}
 	if len(picked.Projects) == 0 && len(row.group.Projects) == 0 {
-		lines = append(lines, t.faintText("  empty — press m to add projects"))
+		lines = append(lines, t.faintText("  empty — press a to add projects"))
 	}
 	for _, proj := range picked.Projects {
 		ai := ""
