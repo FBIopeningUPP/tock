@@ -94,7 +94,7 @@ func (m *Model) updateCrates(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.openCrateName(m.groupIndex(rows[clamp(m.crates.cursor, 0, len(rows)-1)].group.Name))
-	case "m":
+	case "a", "m", "A":
 		if len(rows) == 0 {
 			return m, nil
 		}
@@ -372,7 +372,7 @@ func (m Model) crateList(w, h int) block {
 	}
 	body := newBlockFromLines(lines)
 	body.hits = hits
-	right := "n new · m members · e rename"
+	right := "n new · a members · e rename"
 	if len(m.sel) > 0 {
 		right = "n new from selection"
 	}

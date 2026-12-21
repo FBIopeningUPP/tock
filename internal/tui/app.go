@@ -258,6 +258,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.frame%30 == 0 {
 			cmds = append(cmds, liveCmd(m.client))
 		}
+		// Keep the numbers live: refetch a minute at a time so new heartbeats
+		// land in crate hours without a manual reload.
+		if m.frame%60 == 0 && !m.loading && m.overlay == overlayNone && !m.firstLoad {
+			cmds = append(cmds, m.load())
+		}
 		if m.loading {
 			m.spinner = (m.spinner + 1) % 10
 		}
@@ -319,7 +324,7 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	// The crates tab owns a few keys the rest of the app also uses (e, m, n, x).
 	if m.tab == TabCrates {
 		switch msg.String() {
-		case "n", "e", "x", "m", "c", "enter", "space", "j", "k", "up", "down":
+		case "n", "e", "x", "a", "A", "m", "c", "enter", "space", "j", "k", "up", "down":
 			return m.updateCrates(msg)
 		}
 	}

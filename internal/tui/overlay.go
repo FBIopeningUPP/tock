@@ -500,7 +500,7 @@ func (m *Model) helpSheet(w int) block {
 		t.label("crates"),
 		t.keycap("3", "crates tab"),
 		t.keycap("n", "new crate"),
-		t.keycap("m", "members"),
+		t.keycap("a", "add/remove projects"),
 		t.keycap("e / x", "rename / delete"),
 		t.keycap("enter", "make a crate active"),
 		"",
