@@ -162,11 +162,12 @@ summary instead of opening the TUI.
 
 ## Config
 
-`~/.config/tock/config.toml` holds groups, goals and the daily goal:
+`~/.config/tock/config.toml` holds crates, goals and the daily goal:
 
 ```toml
 daily_goal_hours = 4
 timezone = "Asia/Kolkata"
+start_range = "7d"          # what tock opens on; "all time" is allowed
 
 [[groups]]
 name = "payaki"

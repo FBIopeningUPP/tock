@@ -61,7 +61,11 @@ func Run(args []string) int {
 			// Piped output: print the summary instead of opening the TUI.
 			return withFlags(nil, runHours)
 		}
-		return runUI("7d", nil, "", data.AllRecords)
+		start := "7d"
+		if cfg, err := config.Load(); err == nil && cfg.StartRange != "" {
+			start = cfg.StartRange
+		}
+		return runUI(start, nil, "", data.AllRecords)
 	}
 	cmd := args[0]
 	rest := args[1:]

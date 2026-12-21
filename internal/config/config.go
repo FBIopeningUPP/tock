@@ -48,6 +48,7 @@ type Goal struct {
 type Config struct {
 	DailyGoalHours float64  `toml:"daily_goal_hours"`
 	Timezone       string   `toml:"timezone,omitempty"`
+	StartRange     string   `toml:"start_range,omitempty"`
 	Groups         []Group  `toml:"groups"`
 	Goals          []Goal   `toml:"goals"`
 	HideProjects   []string `toml:"hide_projects,omitempty"`
