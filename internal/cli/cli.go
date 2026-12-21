@@ -29,6 +29,7 @@ usage
   tock hours   [range]        totals for a range
   tock projects [range]       per-project table
   tock catalog                every project ever tracked, all-time hours
+  tock status [--json]        today's hours, one line, for bars and prompts
   tock plan     [range]       goal maths: hours left, needed per day
   tock export   [range]       write json + csv
   tock crates                 list saved crates (buckets of projects)
@@ -82,6 +83,8 @@ func Run(args []string) int {
 		})
 	case "hours", "range", "summary":
 		return withFlags(rest, runHours)
+	case "status", "bar", "now":
+		return withFlags(rest, runStatus)
 	case "projects", "ls":
 		return withFlags(rest, runProjects)
 	case "catalog", "all", "lifetime":
@@ -398,6 +401,74 @@ func runProjects(fs *flags) int {
 		}
 		fmt.Printf("  %-26s %8s %8s %7s %10s\n", trunc(proj.Name, 26), data.HMM(proj.Value), data.HMM(proj.AISeconds), pct(share), last)
 	}
+	return 0
+}
+
+// runStatus prints today's progress in one line for bars and prompts.
+func runStatus(fs *flags) int {
+	cfg, err := config.Load()
+	if err != nil {
+		return fail(fs.jsonOut, err)
+	}
+	auth, err := config.Resolve()
+	if err != nil {
+		return fail(fs.jsonOut, err)
+	}
+	client := htapi.New(auth.BaseURL, auth.APIKey)
+	if fs.noCache {
+		client.DisableCache()
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	now := time.Now().In(cfg.Location())
+	sec, err := client.StatusToday(ctx)
+	if err != nil {
+		return fail(fs.jsonOut, err)
+	}
+	var projects []map[string]any
+	if sums, err := client.Summaries(ctx, now, now, cfg.Timezone); err == nil {
+		for _, sum := range sums {
+			for _, p := range sum.Projects {
+				if p.TotalSeconds < 60 {
+					continue
+				}
+				projects = append(projects, map[string]any{
+					"name": p.Name, "hours": round2(data.Hours(p.TotalSeconds)),
+				})
+			}
+		}
+	}
+	sort.Slice(projects, func(i, j int) bool {
+		return projects[i]["hours"].(float64) > projects[j]["hours"].(float64)
+	})
+	if len(projects) > 4 {
+		projects = projects[:4]
+	}
+
+	goal := cfg.DailyGoalHours
+	progress := 0.0
+	if goal > 0 {
+		progress = data.Hours(sec) / goal
+	}
+	if fs.jsonOut {
+		return printJSON(map[string]any{
+			"today_seconds": sec,
+			"today":         data.HMM(sec),
+			"today_hours":   round2(data.Hours(sec)),
+			"goal_hours":    goal,
+			"goal":          strings.TrimSuffix(fmt.Sprintf("%.1f", goal), ".0") + "h",
+			"progress":      round2(progress),
+			"percent":       fmt.Sprintf("%.0f%%", progress*100),
+			"projects":      projects,
+			"updated":       now.Format("15:04"),
+		})
+	}
+	fmt.Printf("%s", data.HMM(sec))
+	if goal > 0 {
+		fmt.Printf("  ·  %s of %sh", pct(progress), strings.TrimSuffix(fmt.Sprintf("%.1f", goal), ".0"))
+	}
+	fmt.Println()
 	return 0
 }
 
@@ -949,7 +1020,7 @@ func plural(n int, one, many string) string {
 
 const fishCompletion = `# tock fish completions — add to ~/.config/fish/completions/tock.fish
 complete -c tock -f
-complete -c tock -n '__fish_use_subcommand' -a 'today hours projects catalog plan export crates groups doctor' -d 'tock command'
+complete -c tock -n '__fish_use_subcommand' -a 'today hours status projects catalog plan export crates groups doctor' -d 'tock command'
 complete -c tock -n '__fish_use_subcommand' -a '7d 30d "this month" "last month"' -d 'range'
 complete -c tock -l range -s r -d 'date range' -a '7d 30d 90d today "this week" "this month"'
 complete -c tock -l group -s g -d 'saved crate (group)'

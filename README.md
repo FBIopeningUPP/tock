@@ -144,6 +144,8 @@ instead of asking it to guess:
 
 ```sh
 tock today                                   # today, one line
+tock status                                  # today + goal, for status bars
+tock status --json                           # {"today":"1h 48m","percent":"45%",...}
 tock hours 7d                                # range summary
 tock projects "this month"                   # per-project table
 tock hours 30d --group payaki --json         # machine readable
@@ -159,6 +161,18 @@ tock doctor                                  # key source, account, API health
 
 `--crate` / `-c` picks a crate wherever `--group` / `-g` does. `--ai` / `--human` mirror the TUI filter, `--no-cache` forces a refetch. Piped output prints the
 summary instead of opening the TUI.
+
+## Status bar
+
+`tock status` is built for a bar, prompt or shell statusline: one line, no layout, exit 1 on failure.
+
+```sh
+1h 48m  ·  45% of 4h
+```
+
+`tock status --json` gives the same as data — `today`, `today_hours`, `goal_hours`, `progress`,
+`percent`, `updated` and today's top `projects` — in about 15ms from cache, so a widget can poll it
+every minute without waking the network each time.
 
 ## Config
 
