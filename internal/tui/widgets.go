@@ -145,6 +145,21 @@ func (t theme) histogram(values []float64, width, height int, from, to, accent s
 	if width <= 0 || height <= 0 || len(values) == 0 {
 		return newBlockFromLines(nil)
 	}
+	// Long series are summed into at most `width` buckets, so a year of days
+	// still reads as a chart of the columns on screen.
+	if len(values) > width {
+		size := (len(values) + width - 1) / width
+		bucketed := make([]float64, 0, width)
+		for i := 0; i < len(values); i += size {
+			end := minInt(i+size, len(values))
+			sum := 0.0
+			for _, v := range values[i:end] {
+				sum += v
+			}
+			bucketed = append(bucketed, sum)
+		}
+		values = bucketed
+	}
 	n := len(values)
 	colW := width / n
 	if colW < 1 {
