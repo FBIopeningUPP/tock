@@ -69,7 +69,9 @@ func Presets(now time.Time) []Preset {
 		}},
 		{"Last 90 days", func(time.Time) Range { return mk(today.AddDate(0, 0, -89), today) }},
 		{"Last 12 months", func(time.Time) Range { return mk(today.AddDate(-1, 0, 1), today) }},
-		{"All time", func(time.Time) Range { return mk(today.AddDate(-10, 0, 0), today) }},
+		{"All time", func(time.Time) Range {
+			return Range{From: today.AddDate(-10, 0, 0), To: today, AllTime: true}
+		}},
 	}
 }
 

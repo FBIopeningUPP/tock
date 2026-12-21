@@ -245,13 +245,47 @@ func setup() (*config.Config, *htapi.Client, htapi.User, error) {
 	return cfg, client, me, nil
 }
 
-func loadAll(cfg *config.Config, client *htapi.Client, rng daterange.Range, noCache bool) (*data.Dataset, error) {
+func loadAll(cfg *config.Config, client *htapi.Client, rng *daterange.Range, noCache bool) (*data.Dataset, error) {
 	if noCache {
 		client.DisableCache()
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 120*time.Second)
 	defer cancel()
-	return data.Load(ctx, client, rng.From, rng.To, data.LoadOptions{Loc: cfg.Location()})
+	opts := data.LoadOptions{Loc: cfg.Location()}
+	// An all-time window has no reason to walk years before the first heartbeat.
+	if time.Since(rng.From) > 2*365*24*time.Hour {
+		if epoch, err := firstTrackedDay(ctx, client, cfg.Timezone); err == nil && !epoch.IsZero() {
+			opts.Floor = epoch
+			rng.From = epoch
+		}
+	}
+	return data.Load(ctx, client, rng.From, rng.To, opts)
+}
+
+// firstTrackedDay is the first day the account has any tracked time.
+func firstTrackedDay(ctx context.Context, client *htapi.Client, tz string) (time.Time, error) {
+	list, err := client.Catalog(ctx, tz, time.Now())
+	if err != nil {
+		return time.Time{}, err
+	}
+	loc, _ := time.LoadLocation(tz)
+	if loc == nil {
+		loc = time.Local
+	}
+	var first time.Time
+	for _, p := range list {
+		if p.First == "" {
+			continue
+		}
+		t, err := time.ParseInLocation("2006-01-02", p.First, loc)
+		if err != nil {
+			continue
+		}
+		if first.IsZero() || t.Before(first) {
+			first = t
+		}
+	}
+	return first, nil
 }
 
 func projectsFor(cfg *config.Config, fs *flags) []string {
@@ -275,7 +309,7 @@ func runHours(fs *flags) int {
 	if err != nil {
 		return fail(fs.jsonOut, err)
 	}
-	ds, err := loadAll(cfg, client, rng, fs.noCache)
+	ds, err := loadAll(cfg, client, &rng, fs.noCache)
 	if err != nil {
 		return fail(fs.jsonOut, err)
 	}
@@ -301,7 +335,10 @@ func runHours(fs *flags) int {
 	}
 
 	label := rng.Label()
-	fmt.Printf("%s\n", bold(label+"  ·  "+plural(rng.Days(), "day", "days")))
+	if !rng.AllTime {
+		label += "  ·  " + plural(rng.Days(), "day", "days")
+	}
+	fmt.Printf("%s\n", bold(label))
 	fmt.Printf("  total    %s\n", big(data.HMM(p.Total)))
 	if p.AI > 0 {
 		fmt.Printf("  ai       %s  (%s of tracked)\n", data.HMM(p.AI), pct(p.AI/p.Total))
@@ -330,7 +367,7 @@ func runProjects(fs *flags) int {
 	if err != nil {
 		return fail(fs.jsonOut, err)
 	}
-	ds, err := loadAll(cfg, client, rng, fs.noCache)
+	ds, err := loadAll(cfg, client, &rng, fs.noCache)
 	if err != nil {
 		return fail(fs.jsonOut, err)
 	}
@@ -465,7 +502,7 @@ func runPlan(fs *flags) int {
 		}
 	}
 	rng := daterange.Range{From: start, To: deadline}
-	ds, err := loadAll(cfg, client, rng, fs.noCache)
+	ds, err := loadAll(cfg, client, &rng, fs.noCache)
 	if err != nil {
 		return fail(fs.jsonOut, err)
 	}
@@ -543,7 +580,7 @@ func runExport(fs *flags) int {
 	if err != nil {
 		return fail(fs.jsonOut, err)
 	}
-	ds, err := loadAll(cfg, client, rng, fs.noCache)
+	ds, err := loadAll(cfg, client, &rng, fs.noCache)
 	if err != nil {
 		return fail(fs.jsonOut, err)
 	}
