@@ -705,6 +705,7 @@ func runGroups(args []string) int {
 			return fail(false, err)
 		}
 		fmt.Printf("saved crate %s (%d projects)\n", args[1], len(projects))
+		warnUnknownProjects(cfg, projects)
 	case "rm", "remove", "delete":
 		if len(args) < 2 {
 			return 2
@@ -725,6 +726,35 @@ func runGroups(args []string) int {
 		return 2
 	}
 	return 0
+}
+
+// warnUnknownProjects points at names the account has never tracked, which are
+// usually typos but may simply be projects you have not started yet.
+func warnUnknownProjects(cfg *config.Config, projects []string) {
+	auth, err := config.Resolve()
+	if err != nil {
+		return
+	}
+	client := htapi.New(auth.BaseURL, auth.APIKey)
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	list, err := client.Catalog(ctx, cfg.Timezone, time.Now())
+	if err != nil {
+		return
+	}
+	known := make(map[string]bool, len(list))
+	for _, p := range list {
+		known[strings.ToLower(p.Name)] = true
+	}
+	var missing []string
+	for _, p := range projects {
+		if !known[strings.ToLower(p)] {
+			missing = append(missing, p)
+		}
+	}
+	if len(missing) > 0 {
+		fmt.Fprintf(os.Stderr, "tock: never tracked %s — saved anyway\n", strings.Join(missing, ", "))
+	}
 }
 
 func runDoctor(args []string) int {

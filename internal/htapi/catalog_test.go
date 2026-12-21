@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -13,6 +14,10 @@ func TestCatalogWalksBackUntilIdle(t *testing.T) {
 	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
 	calls := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/stats") {
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{}})
+			return
+		}
 		calls++
 		start, _ := time.Parse("2006-01-02", r.URL.Query().Get("start"))
 		var days []Summary
@@ -57,5 +62,39 @@ func TestCatalogWalksBackUntilIdle(t *testing.T) {
 	// Three chunks with activity at most, plus the empty chunk(s) that stop the walk.
 	if calls < 3 || calls > 6 {
 		t.Fatalf("expected the walk to stop early, got %d calls", calls)
+	}
+}
+
+// Stats wins over the summary walk when the account reports it.
+func TestCatalogPrefersStatsTotals(t *testing.T) {
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/stats") {
+			_ = json.NewEncoder(w).Encode(map[string]any{"data": map[string]any{
+				"projects": []map[string]any{{"name": "alpha", "total_seconds": 99.0}},
+			}})
+			return
+		}
+		var day Summary
+		day.Range.Date = "2026-12-20"
+		day.Projects = []Stat{{Name: "alpha", TotalSeconds: 10}, {Name: "late", TotalSeconds: 5}}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": []Summary{day}})
+	}))
+	defer srv.Close()
+
+	c := New(srv.URL, "test-key")
+	c.Cache = nil
+	list, err := c.Catalog(context.Background(), "Asia/Kolkata", now)
+	if err != nil {
+		t.Fatalf("catalog: %v", err)
+	}
+	if len(list) != 2 {
+		t.Fatalf("want alpha plus the summary-only project, got %+v", list)
+	}
+	if list[0].Name != "alpha" || list[0].Seconds != 99 {
+		t.Fatalf("stats total not used: %+v", list[0])
+	}
+	if list[0].Last != "2026-12-20" {
+		t.Fatalf("summary should still supply the last day: %+v", list[0])
 	}
 }

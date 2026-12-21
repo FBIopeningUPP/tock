@@ -5,6 +5,7 @@ package config
 import (
 	"encoding/json"
 	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -272,13 +273,22 @@ func NormalizeBase(raw string) string {
 	if !strings.Contains(s, "://") {
 		s = "https://" + s
 	}
+	u, err := url.Parse(s)
+	if err != nil || u.Host == "" {
+		return DefaultBaseURL
+	}
+	// Trailing API paths are dropped, but only from the path: the host itself
+	// may well contain "/hackatime".
+	path := u.Path
 	for _, suffix := range []string{"/api/hackatime/v1", "/api/v1", "/api", "/hackatime"} {
-		if i := strings.Index(s, suffix); i > 0 {
-			s = s[:i]
+		if strings.HasSuffix(path, suffix) {
+			path = strings.TrimSuffix(path, suffix)
 			break
 		}
 	}
-	return strings.TrimRight(s, "/")
+	u.Path = strings.TrimRight(path, "/")
+	u.RawQuery, u.Fragment = "", ""
+	return u.Scheme + "://" + u.Host + u.Path
 }
 
 // DailyGoalFromDesktop picks up the daily goal the Hackatime desktop app set,

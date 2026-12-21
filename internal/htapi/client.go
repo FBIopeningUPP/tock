@@ -192,9 +192,19 @@ func (c *Client) Catalog(ctx context.Context, tz string, now time.Time) ([]Catal
 	if tz != "" && !IsIANAZone(tz) {
 		tz = ""
 	}
+	// The stats endpoint is authoritative for hours, so crate totals and the
+	// catalog agree. The summary walk below only supplies first/last dates.
 	totals := map[string]float64{}
 	last := map[string]string{}
 	first := map[string]string{}
+	if st, err := c.Stats(ctx, now.AddDate(-10, 0, 0), now, []string{"projects"}, false); err == nil {
+		for _, p := range st.Projects {
+			if p.TotalSeconds > 0 {
+				totals[p.Name] = p.TotalSeconds
+			}
+		}
+	}
+	fromStats := len(totals) > 0
 	to := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 	empty := 0
 	for i := 0; i < 14; i++ {
@@ -219,7 +229,11 @@ func (c *Client) Catalog(ctx context.Context, tz string, now time.Time) ([]Catal
 					continue
 				}
 				hit++
-				totals[p.Name] += p.TotalSeconds
+				if _, ok := totals[p.Name]; fromStats && ok {
+					// hours already come from stats; only dates are wanted
+				} else {
+					totals[p.Name] += p.TotalSeconds
+				}
 				if sum.Range.Date > last[p.Name] {
 					last[p.Name] = sum.Range.Date
 				}
