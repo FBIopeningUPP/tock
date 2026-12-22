@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"math"
@@ -43,6 +44,9 @@ usage
 range
   7d  today  yesterday  this week  this month  last month  90d
   2026-12-15..2026-12-21    dec 15..dec 21    since jun 10
+
+exit codes
+  0 success   1 anything that failed (bad range, missing value, no data)
 
 flags
   -r, --range <expr>      date range (default 7d)
@@ -125,7 +129,7 @@ func Run(args []string) int {
 			return withFlags(args, runHours)
 		}
 		fmt.Fprintf(os.Stderr, "tock: unknown command %q\n\n%s", cmd, usage)
-		return 2
+		return 1
 	}
 }
 
@@ -171,11 +175,11 @@ func withFlags(args []string, fn func(*flags) int) int {
 	set.StringVar(&fs.format, "format", "", "export format: json|csv")
 	flagArgs, positional := splitArgs(args)
 	if err := set.Parse(flagArgs); err != nil {
-		return 2
+		return 1
 	}
 	if *ai && *human {
 		fmt.Fprintln(os.Stderr, "tock: --ai and --human are exclusive")
-		return 2
+		return 1
 	}
 	switch {
 	case *ai:
@@ -660,7 +664,7 @@ func runGoal(fs *flags) int {
 	hours, err := parseHours(value)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "tock goal: %v\n", err)
-		return 2
+		return 1
 	}
 	cfg.DailyGoalHours = hours
 	if err := cfg.Save(); err != nil {
@@ -868,8 +872,7 @@ func runPlan(fs *flags) int {
 		}
 	}
 	if target <= 0 {
-		fmt.Fprintln(os.Stderr, "tock plan: need --target <hours> or a saved goal (tock groups add / TUI 'p')")
-		return 2
+		return fail(fs.jsonOut, errors.New("plan: need --target <hours> or a saved goal (press 5 then p in the dashboard, or pass --target)"))
 	}
 	deadline := now.AddDate(0, 0, 30)
 	if deadlineStr != "" {
@@ -1076,7 +1079,7 @@ func runGroups(args []string) int {
 	case "add", "set":
 		if len(args) < 3 {
 			fmt.Fprintln(os.Stderr, "usage: tock groups add <name> <project,project>")
-			return 2
+			return 1
 		}
 		var projects []string
 		for _, p := range strings.Split(strings.Join(args[2:], " "), ",") {
@@ -1092,7 +1095,7 @@ func runGroups(args []string) int {
 		warnUnknownProjects(cfg, projects)
 	case "rm", "remove", "delete":
 		if len(args) < 2 {
-			return 2
+			return 1
 		}
 		var kept []config.Group
 		for _, g := range cfg.Groups {
@@ -1107,7 +1110,7 @@ func runGroups(args []string) int {
 		fmt.Printf("removed %s\n", args[1])
 	default:
 		fmt.Fprintln(os.Stderr, "usage: tock crates [add|rm] ...")
-		return 2
+		return 1
 	}
 	return 0
 }
@@ -1227,7 +1230,7 @@ func runUI(rangeExpr string, projects []string, group string, mode data.AIMode) 
 	rng, err := resolveRange(rangeExpr, cfg.Location())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "tock: %v\n", err)
-		return 2
+		return 1
 	}
 	m := tui.New(client, cfg, rng, me)
 	if group != "" {

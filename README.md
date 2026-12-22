@@ -320,5 +320,23 @@ counts at most 120 seconds, which is the same rule Hackatime uses. Responses are
 
 ```sh
 go test ./...     # parser, aggregation, plan maths, layout and colour tests
+go test -race ./...
 go vet ./...
 ```
+
+### Sanity checks
+
+Three scripts drive the real binary the way a person would, so a change can be checked
+beyond the unit tests. Each one uses a throwaway config and never touches `~/.config/tock`.
+
+```sh
+go build -o /tmp/tock .                            # or ./install.sh
+export TOCK_BIN=/tmp/tock
+
+python3 scripts/sanity/tour.py                     # every key and tab: no panic, no stray config writes
+scripts/sanity/cli.sh                              # every command plus --json validity
+scripts/sanity/flow.sh                             # settings, plan and crate flows, re-read from config.toml
+```
+
+`tour.py` and `flow.sh` run the TUI inside a pty (`scripts/sanity/drive.py` sends the keys);
+they need a working Hackatime key because the dashboard really does fetch data.
