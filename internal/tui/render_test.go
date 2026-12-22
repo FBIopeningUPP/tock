@@ -164,6 +164,10 @@ func newTestModel(t *testing.T, width, height int) *Model {
 	srv := httptest.NewServer(f.handler())
 	t.Cleanup(srv.Close)
 
+	// Tests must never touch the real config: saving goes through
+	// config.Update, which reads TOCK_CONFIG.
+	t.Setenv("TOCK_CONFIG", filepath.Join(t.TempDir(), "config.toml"))
+
 	client := htapi.New(srv.URL, "test-key")
 	client.Now = func() time.Time { return now }
 	client.Cache = nil

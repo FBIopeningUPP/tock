@@ -2,7 +2,6 @@ package tui
 
 import (
 	"os"
-	"path/filepath"
 	"testing"
 
 	"github.com/fbisingh/tock/internal/config"
@@ -11,12 +10,11 @@ import (
 // A long-running TUI must not write back its stale view of the config: crates
 // added by another process (or the shell widget) have to survive.
 func TestStaleModelDoesNotClobberConfig(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "config.toml")
+	m := loadModel(t, newTestModel(t, 170, 48))
+	path := os.Getenv("TOCK_CONFIG")
 	if err := os.WriteFile(path, []byte("daily_goal_hours = 4\ntimezone = \"Asia/Kolkata\"\n"), 0o644); err != nil {
 		t.Fatalf("seed: %v", err)
 	}
-	t.Setenv("TOCK_CONFIG", path)
 
 	stale, err := config.Load()
 	if err != nil {
@@ -31,7 +29,6 @@ func TestStaleModelDoesNotClobberConfig(t *testing.T) {
 		t.Fatalf("update: %v", err)
 	}
 
-	m := loadModel(t, newTestModel(t, 170, 48))
 	m.cfg = stale
 	if cmd := m.setDailyGoal(6); cmd != nil {
 		_ = cmd
