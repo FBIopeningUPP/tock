@@ -157,7 +157,9 @@ tock plan --group payaki --json
 tock export 30d                              # tock-<from>_<to>.{json,csv}
 tock crates add payaki hct,lyris,milkshift   # saved crates
 tock crates                                  # list crates and their members
+tock sessions 7d                             # work sessions, breaks folded out
 tock report                                  # last week as markdown, ready to paste
+tock sessions 7d                             # work sessions, breaks folded out
 tock report                                  # last week as markdown, ready to paste
 tock catalog                                 # every project, all-time hours
 tock catalog --json                          # same, machine readable
@@ -166,6 +168,25 @@ tock doctor                                  # key source, account, API health
 
 `--crate` / `-c` picks a crate wherever `--group` / `-g` does. `--ai` / `--human` mirror the TUI filter, `--no-cache` forces a refetch. Piped output prints the
 summary instead of opening the TUI.
+
+## Sessions
+
+Hours hide how the time happened. `tock sessions` folds your heartbeats into stretches of work — a
+session ends when you stop for more than 20 minutes — and reports both the wall clock and the tracked
+time inside it:
+
+```
+  SESSION                 LENGTH  PROJECTS
+  21 Dec 22:41-23:58      1h 17m  hct 1h 17m
+  21 Dec 20:12-21:04        52m  hct 30m · casinc 22m
+  21 Dec 18:30-19:48      1h 18m  taiyaki-build 1h 18m
+
+  49h 49m at the desk across 40 sessions · 31h 27m of heartbeats inside it
+  longest 6h 38m · median 28m
+```
+
+That gap between "at the desk" and "tracked" is the honest picture of a week: the rest is breaks
+that were too long to count, or editors that stopped sending heartbeats.
 
 ## Weekly report
 
@@ -188,6 +209,25 @@ tock report 30d        # any range
 Totals are the sum of your projects, so a crate can never count more than the week it sits in.
 Hackatime's own grand total can come out a little lower, because its stats endpoint drops projects
 that its daily summaries still count — `tock doctor` shows both.
+
+## Sessions
+
+Hours hide how the time happened. `tock sessions` folds your heartbeats into stretches of work — a
+session ends when you stop for more than 20 minutes — and reports both the wall clock and the tracked
+time inside it:
+
+```
+  SESSION                 LENGTH  PROJECTS
+  21 Dec 22:41-23:58      1h 17m  hct 1h 17m
+  21 Dec 20:12-21:04        52m  hct 30m · casinc 22m
+  21 Dec 18:30-19:48      1h 18m  taiyaki-build 1h 18m
+
+  49h 49m at the desk across 40 sessions · 31h 27m of heartbeats inside it
+  longest 6h 38m · median 28m
+```
+
+That gap between "at the desk" and "tracked" is the honest picture of a week: the rest is breaks
+that were too long to count, or editors that stopped sending heartbeats.
 
 ## Weekly report
 

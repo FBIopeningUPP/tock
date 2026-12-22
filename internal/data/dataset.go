@@ -64,6 +64,9 @@ type Dataset struct {
 	// heatmap, so it stays readable when the selected window is short.
 	HeatDays map[string]float64
 
+	// Sessions are stretches of work folded out of heartbeats, longest last.
+	Sessions []Session
+
 	// ServerTotal is hackatime's own grand total for the window. Totals are the
 	// sum of per-project time, which can exceed it: the stats endpoint drops
 	// some projects that its daily summaries still count.
@@ -191,6 +194,7 @@ func Load(ctx context.Context, c *htapi.Client, from, to time.Time, opts LoadOpt
 	d.applySummaries(summaries, loc)
 	d.applyStats(all, noAI)
 	d.applyHeartbeats(beats, loc)
+	d.Sessions = sessionize(beats, loc)
 	d.finalize()
 	return d, nil
 }

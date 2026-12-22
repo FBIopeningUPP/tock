@@ -97,6 +97,8 @@ func Run(args []string) int {
 		return withFlags(rest, runPlan)
 	case "export":
 		return withFlags(rest, runExport)
+	case "sessions", "flow":
+		return withFlags(rest, runSessions)
 	case "report", "week":
 		return withFlags(rest, func(fs *flags) int {
 			if fs.rangeExpr == "7d" {
@@ -140,6 +142,7 @@ type flags struct {
 	by        string
 	days      int
 	noCache   bool
+	rangeSet  bool
 	out       string
 	format    string
 }
@@ -192,6 +195,7 @@ func withFlags(args []string, fn func(*flags) int) int {
 	// A bare argument is the range, wherever it sat on the command line.
 	if len(positional) > 0 && fs.rangeExpr == "7d" {
 		fs.rangeExpr = strings.Join(positional, " ")
+		fs.rangeSet = true
 	}
 	return fn(fs)
 }
@@ -413,6 +417,111 @@ func runProjects(fs *flags) int {
 		fmt.Printf("  %-26s %8s %8s %7s %10s\n", trunc(proj.Name, 26), data.HMM(proj.Value), data.HMM(proj.AISeconds), pct(share), last)
 	}
 	return 0
+}
+
+// runSessions lists the work sessions inside a range.
+func runSessions(fs *flags) int {
+	cfg, client, _, err := setup()
+	if err != nil {
+		return fail(fs.jsonOut, err)
+	}
+	rng, err := resolveRange(fs.rangeExpr, cfg.Location())
+	if err != nil {
+		return fail(fs.jsonOut, err)
+	}
+	if !fs.rangeSet {
+		rng, _ = resolveRange("today", cfg.Location())
+	}
+	ds, err := loadAll(cfg, client, &rng, fs.noCache)
+	if err != nil {
+		return fail(fs.jsonOut, err)
+	}
+	if len(ds.Sessions) == 0 {
+		if fs.jsonOut {
+			return printJSON(map[string]any{"sessions": []any{}, "reason": "no heartbeats in this range (keep it under 120 days)"})
+		}
+		fmt.Println("no heartbeats in this range — sessions need a window under 120 days")
+		return 0
+	}
+	if fs.jsonOut {
+		rows := make([]map[string]any, 0, len(ds.Sessions))
+		for _, s := range ds.Sessions {
+			projects := make([]map[string]any, 0, len(s.Projects))
+			for name, secs := range s.Projects {
+				projects = append(projects, map[string]any{"name": name, "minutes": round2(secs / 60)})
+			}
+			rows = append(rows, map[string]any{
+				"start": s.Start.Format(time.RFC3339), "end": s.End.Format(time.RFC3339),
+				"minutes": round2(s.Seconds / 60), "ai_minutes": round2(s.AISeconds / 60),
+				"project": s.Project(), "projects": projects,
+			})
+		}
+		return printJSON(map[string]any{"sessions": rows})
+	}
+	total := 0.0
+	fmt.Printf("%s\n\n", bold(rng.Label()))
+	fmt.Printf("  %-21s %8s  %s\n", "SESSION", "LENGTH", "PROJECTS")
+	for _, s := range ds.Sessions {
+		total += s.Seconds
+		span := s.Start.Format("02 Jan 15:04")
+		if s.Start.YearDay() == s.End.YearDay() {
+			span = s.Start.Format("2 Jan 15:04") + "-" + s.End.Format("15:04")
+		}
+		names := make([]string, 0, len(s.Projects))
+		for name, secs := range s.Projects {
+			if secs < 60 {
+				continue
+			}
+			names = append(names, fmt.Sprintf("%s %s", name, data.HMM(secs)))
+		}
+		sort.Slice(names, func(i, j int) bool { return len(names[i]) < len(names[j]) })
+		detail := strings.Join(names, " · ")
+		if len(names) > 2 {
+			detail = strings.Join(names[:2], " · ") + fmt.Sprintf(" +%d", len(names)-2)
+		}
+		ai := ""
+		if s.AISeconds > 0 {
+			ai = faint(" · " + pct(s.AISeconds/s.Seconds) + " ai")
+		}
+		fmt.Printf("  %-21s %8s  %s\n", span, data.HMM(s.Duration().Seconds()), detail+ai)
+	}
+	span := 0.0
+	for _, s := range ds.Sessions {
+		span += s.Duration().Seconds()
+	}
+	fmt.Printf("\n  %s at the desk across %s · %s of heartbeats inside it\n",
+		data.HMM(span), plural(len(ds.Sessions), "session", "sessions"), data.HMM(total))
+	fmt.Printf("  longest %s · median %s\n", data.HMM(longest(ds.Sessions).Duration().Seconds()), data.HMM(median(ds.Sessions)))
+	return 0
+}
+
+func longest(list []data.Session) data.Session {
+	best := data.Session{}
+	for _, s := range list {
+		if s.Seconds > best.Seconds {
+			best = s
+		}
+	}
+	return best
+}
+
+func median(list []data.Session) float64 {
+	if len(list) == 0 {
+		return 0
+	}
+	vals := make([]float64, len(list))
+	for i, s := range list {
+		vals[i] = s.Seconds
+	}
+	sort.Float64s(vals)
+	return vals[len(vals)/2]
+}
+
+func tockFaint(s string) string {
+	if s == "" {
+		return ""
+	}
+	return faint(s)
 }
 
 // runReport prints a markdown week you can paste into chat.
@@ -1178,7 +1287,14 @@ func trunc(s string, n int) string {
 }
 
 func bold(s string) string { return "\x1b[1m" + s + "\x1b[0m" }
-func big(s string) string  { return "\x1b[1;38;5;183m" + s + "\x1b[0m" }
+
+func faint(s string) string {
+	if s == "" || os.Getenv("NO_COLOR") != "" {
+		return s
+	}
+	return "\x1b[2m" + s + "\x1b[0m"
+}
+func big(s string) string { return "\x1b[1;38;5;183m" + s + "\x1b[0m" }
 
 func plural(n int, one, many string) string {
 	if n == 1 {
@@ -1189,7 +1305,7 @@ func plural(n int, one, many string) string {
 
 const fishCompletion = `# tock fish completions — add to ~/.config/fish/completions/tock.fish
 complete -c tock -f
-complete -c tock -n '__fish_use_subcommand' -a 'today hours status projects catalog plan export crates groups doctor' -d 'tock command'
+complete -c tock -n '__fish_use_subcommand' -a 'today hours status sessions report projects catalog plan export crates groups doctor' -d 'tock command'
 complete -c tock -n '__fish_use_subcommand' -a '7d 30d "this month" "last month"' -d 'range'
 complete -c tock -l range -s r -d 'date range' -a '7d 30d 90d today "this week" "this month"'
 complete -c tock -l group -s g -d 'saved crate (group)'
