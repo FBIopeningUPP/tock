@@ -479,3 +479,71 @@ func TestPlanGoalSavesOnEnter(t *testing.T) {
 		t.Fatalf("plan should be marked saved")
 	}
 }
+
+// Opening the member sheet before the data arrives must not clear a crate.
+func TestPickerWithoutDataKeepsMembers(t *testing.T) {
+	m := newTestModel(t, 170, 48)
+	if _, err := config.Update(func(c *config.Config) error {
+		c.DailyGoalHours = 4
+		c.PutGroup(config.Group{Name: "alpha", Projects: []string{"hct", "casinc"}})
+		return nil
+	}); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	loaded, err := config.Load()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	m.cfg = loaded
+	m.crates.cursor = 0
+
+	// No dataset, no catalog: the picker has nothing to list.
+	m.openCratePicker("alpha")
+	if got := len(m.cratePickerItems()); got != 2 {
+		t.Fatalf("picker should still list the two members, got %d", got)
+	}
+
+	model, _ := m.saveCrateMembers()
+	m = model.(*Model)
+	fresh, err := config.Load()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	g, ok := fresh.Group("alpha")
+	if !ok || len(g.Projects) != 2 {
+		t.Fatalf("members were lost: %+v", fresh.Groups)
+	}
+}
+
+// Ticking everything off must not leave a crate that counts as zero.
+func TestPickerRefusesEmptySelection(t *testing.T) {
+	m := loadModel(t, newTestModel(t, 170, 48))
+	if _, err := config.Update(func(c *config.Config) error {
+		c.PutGroup(config.Group{Name: "alpha", Projects: []string{"payaki-core"}})
+		return nil
+	}); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	loaded, err := config.Load()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	m.cfg = loaded
+	m.openCratePicker("alpha")
+
+	m.crates.member = map[string]bool{}
+	model, _ := m.saveCrateMembers()
+	m = model.(*Model)
+
+	fresh, err := config.Load()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	g, ok := fresh.Group("alpha")
+	if !ok || len(g.Projects) != 1 {
+		t.Fatalf("crate was emptied: %+v", fresh.Groups)
+	}
+	if m.overlay != overlayCratePick {
+		t.Fatalf("the sheet should stay open so you can tick something")
+	}
+}

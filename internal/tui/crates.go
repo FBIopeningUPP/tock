@@ -171,7 +171,20 @@ func (m *Model) openCratePicker(name string) {
 		}
 	}
 	m.crates.editTarget = m.groupIndex(name)
-	m.crates.memberOrder = m.projectNames()
+	order := m.projectNames()
+	seen := map[string]bool{}
+	for _, n := range order {
+		seen[strings.ToLower(n)] = true
+	}
+	if i := m.groupIndex(name); i >= 0 {
+		for _, p := range m.cfg.Groups[i].Projects {
+			if !seen[strings.ToLower(p)] {
+				order = append(order, p)
+				seen[strings.ToLower(p)] = true
+			}
+		}
+	}
+	m.crates.memberOrder = order
 	m.crates.memberCursor = 0
 }
 
@@ -226,6 +239,11 @@ func (m *Model) saveCrateMembers() (tea.Model, tea.Cmd) {
 	}
 	sort.Strings(extras)
 	projects = append(projects, extras...)
+	if len(projects) == 0 {
+		// Ticking nothing is almost always a mistick, and it would leave a
+		// crate that counts as zero; deleting the crate is the way to empty it.
+		return m, m.toastf(-1, "a crate needs at least one project — space ticks, x deletes the crate")
+	}
 	fresh, err := config.Update(func(c *config.Config) error {
 		if i := groupIndexIn(c, g.Name); i >= 0 {
 			c.Groups[i].Projects = projects
