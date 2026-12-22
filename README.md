@@ -278,8 +278,9 @@ tock goal 6        # 5.5, 6h, 90m and 1h30 all parse
 tock goal          # 6h
 ```
 
-In the TUI, `p` opens the plan sheet where a saved goal with a deadline gives you the burndown, and
-`?` explains the keys.
+In the TUI, `p` opens the plan sheet: type `100h by 2027-03-01` and press enter — it saves the goal
+and moves you to the burndown. `s` in the plan tab re-saves after tweaks, and the panel header says
+`unsaved` whenever what you are looking at is not what is on disk.
 
 ## Config
 

@@ -230,7 +230,9 @@ func (m *Model) submitOverlay() (tea.Model, tea.Cmd) {
 		m.rng = daterange.Range{From: from, To: to}
 		m.tab = TabPlan
 		m.closeOverlay()
-		return m, m.load()
+		// Setting a goal is the intent; saving it is what people expect.
+		cmd := m.saveGoal()
+		return m, tea.Batch(cmd, m.load())
 
 	case overlayGroups:
 		opts := m.groupOptions()

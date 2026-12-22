@@ -25,6 +25,7 @@ type planState struct {
 	daysPerWeek int
 	weekendBias float64
 	enabled     bool
+	saved       bool
 	cursor      int
 }
 
@@ -32,6 +33,7 @@ func newPlanState(cfg *config.Config) planState {
 	ps := planState{deadline: time.Time{}}
 	if len(cfg.Goals) > 0 {
 		g := cfg.Goals[0]
+		ps.saved = true
 		ps.label = g.Name
 		ps.target = g.Target
 		ps.projects = g.Projects
@@ -172,6 +174,7 @@ func (m *Model) useGoal(goals []config.Goal, i int) {
 	m.plan.deadline = parseDay(g.Deadline)
 	m.plan.start = parseDay(g.Start)
 	m.plan.enabled = g.Target > 0
+	m.plan.saved = true
 	if len(g.Projects) > 0 {
 		m.group = ""
 		m.sel = map[string]bool{}
@@ -211,6 +214,7 @@ func (m *Model) saveGoal() tea.Cmd {
 	m.adoptConfig(fresh)
 	m.plan.label = name
 	m.plan.enabled = true
+	m.plan.saved = true
 	return m.toastf(0, "saved goal %q · %s", name, fmtHours(m.plan.target))
 }
 
@@ -337,6 +341,8 @@ func (m *Model) planSummaryCard(pl data.Plan, w int) block {
 	right := fmt.Sprintf("%s → %s", start.Format("2 Jan"), pl.Input.Deadline.Format("2 Jan"))
 	if !m.plan.enabled && len(m.cfg.Goals) == 0 {
 		right = "draft · press p"
+	} else if !m.plan.saved {
+		right = t.bold(t.Warn).Render("unsaved · press s")
 	}
 	return t.panel(title, right, newBlockFromLines(lines), w, verdictColor)
 }

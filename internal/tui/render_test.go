@@ -454,3 +454,28 @@ func TestTotalsCoverEveryProject(t *testing.T) {
 		t.Fatalf("server total %.0f exceeds the additive total %.0f", m.ds.ServerTotal, m.ds.Total)
 	}
 }
+
+// Typing a goal and pressing enter is what people do; it must persist.
+func TestPlanGoalSavesOnEnter(t *testing.T) {
+	m := loadModel(t, newTestModel(t, 170, 48))
+	m.openOverlay(overlayPlan)
+	m.input = "120h by 2027-03-01"
+
+	model, _ := m.submitOverlay()
+	m = model.(*Model)
+
+	fresh, err := config.Load()
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if len(fresh.Goals) == 0 {
+		t.Fatalf("goal was not saved")
+	}
+	g := fresh.Goals[0]
+	if g.Target != 120 || g.Deadline != "2027-03-01" {
+		t.Fatalf("saved goal = %+v", g)
+	}
+	if !m.plan.saved {
+		t.Fatalf("plan should be marked saved")
+	}
+}
