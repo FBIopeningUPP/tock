@@ -64,6 +64,11 @@ type Dataset struct {
 	// heatmap, so it stays readable when the selected window is short.
 	HeatDays map[string]float64
 
+	// ServerTotal is hackatime's own grand total for the window. Totals are the
+	// sum of per-project time, which can exceed it: the stats endpoint drops
+	// some projects that its daily summaries still count.
+	ServerTotal float64
+
 	// HasAI tells whether AI hours were measured (they are reported as zero by
 	// accounts that never send ai_coding heartbeats).
 	HasAI bool
@@ -244,6 +249,7 @@ func (d *Dataset) project(name string) *Project {
 
 func (d *Dataset) applyStats(all, noAI htapi.Stats) {
 	d.Total = all.TotalSeconds
+	d.ServerTotal = all.TotalSeconds
 	d.Streak = all.Streak
 	d.Languages = all.Languages
 	d.Editors = all.Editors
@@ -409,6 +415,17 @@ func (d *Dataset) finalize() {
 		}
 	}
 
+	// Keep the total additive: crates and project rows must never sum to more
+	// than the headline number.
+	projectSum := 0.0
+	for _, p := range d.Projects {
+		if p.Seconds > 0 {
+			projectSum += p.Seconds
+		}
+	}
+	if projectSum > d.Total {
+		d.Total = projectSum
+	}
 	if d.Total == 0 {
 		for _, day := range d.Days {
 			d.Total += day.Seconds

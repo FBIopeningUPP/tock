@@ -5,12 +5,14 @@ package config
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -99,13 +101,21 @@ func (c *Config) Save() error {
 	if c.path == "" {
 		c.path = Path()
 	}
+	return withLock(c.path, func() error { return c.saveUnlocked() })
+}
+
+// saveUnlocked encodes the config, proves the bytes parse, then swaps the file
+// in one rename. Callers hold the lock.
+func (c *Config) saveUnlocked() error {
 	if err := os.MkdirAll(filepath.Dir(c.path), 0o755); err != nil {
 		return err
 	}
 	var b strings.Builder
-	enc := toml.NewEncoder(&b)
-	if err := enc.Encode(c); err != nil {
+	if err := toml.NewEncoder(&b).Encode(c); err != nil {
 		return err
+	}
+	if err := toml.Unmarshal([]byte(b.String()), &Config{}); err != nil {
+		return fmt.Errorf("refusing to write unreadable config: %w", err)
 	}
 	tmp := c.path + ".tmp"
 	if err := os.WriteFile(tmp, []byte(b.String()), 0o644); err != nil {
@@ -114,18 +124,46 @@ func (c *Config) Save() error {
 	return os.Rename(tmp, c.path)
 }
 
+// withLock serialises config writes between processes (a TUI open in one
+// terminal and the shell widget saving a goal in another).
+func withLock(path string, fn func() error) error {
+	lockPath := path + ".lock"
+	if err := os.MkdirAll(filepath.Dir(lockPath), 0o755); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(lockPath, os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		// No lock available: still better to write than to lose the change.
+		return fn()
+	}
+	defer f.Close()
+	if err := syscall.Flock(int(f.Fd()), syscall.LOCK_EX); err != nil {
+		return fn()
+	}
+	defer func() { _ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN) }()
+	return fn()
+}
+
 // Update re-reads the config from disk, applies fn, saves, and returns the
 // fresh copy. Writes go through this so a long-running process never clobbers
 // crates or goals another process (or the shell widget) just added.
 func Update(fn func(*Config) error) (*Config, error) {
-	fresh, err := Load()
+	var fresh *Config
+	err := withLock(Path(), func() error {
+		c, err := Load()
+		if err != nil {
+			return err
+		}
+		if err := fn(c); err != nil {
+			return err
+		}
+		if err := c.saveUnlocked(); err != nil {
+			return err
+		}
+		fresh = c
+		return nil
+	})
 	if err != nil {
-		return nil, err
-	}
-	if err := fn(fresh); err != nil {
-		return nil, err
-	}
-	if err := fresh.Save(); err != nil {
 		return nil, err
 	}
 	return fresh, nil

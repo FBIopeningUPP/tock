@@ -157,6 +157,8 @@ tock plan --group payaki --json
 tock export 30d                              # tock-<from>_<to>.{json,csv}
 tock crates add payaki hct,lyris,milkshift   # saved crates
 tock crates                                  # list crates and their members
+tock report                                  # last week as markdown, ready to paste
+tock report                                  # last week as markdown, ready to paste
 tock catalog                                 # every project, all-time hours
 tock catalog --json                          # same, machine readable
 tock doctor                                  # key source, account, API health
@@ -164,6 +166,50 @@ tock doctor                                  # key source, account, API health
 
 `--crate` / `-c` picks a crate wherever `--group` / `-g` does. `--ai` / `--human` mirror the TUI filter, `--no-cache` forces a refetch. Piped output prints the
 summary instead of opening the TUI.
+
+## Weekly report
+
+```sh
+tock report            # last week
+tock report 30d        # any range
+```
+
+```
+**14 Dec – 20 Dec (7d)** · tock week
+
+- **31h 32m** tracked across 14 projects
+- ai wrote **39m** (2%), i wrote 30h 53m
+- active **7 of 7 days** · best day 6h 42m · streak 22
+- projects: hct 13h 49m · type-shit 9h 28m · casinc 3h 40m
+- crates: taiyaki 30h 42m
+- 0 of 7 days over the 9h goal
+```
+
+Totals are the sum of your projects, so a crate can never count more than the week it sits in.
+Hackatime's own grand total can come out a little lower, because its stats endpoint drops projects
+that its daily summaries still count — `tock doctor` shows both.
+
+## Weekly report
+
+```sh
+tock report            # last week
+tock report 30d        # any range
+```
+
+```
+**14 Dec - 20 Dec (7d)** . tock week
+
+- **31h 32m** tracked across 14 projects
+- ai wrote **39m** (2%), i wrote 30h 53m
+- active **7 of 7 days** . best day 6h 42m . streak 22
+- projects: hct 13h 49m . type-shit 9h 28m . casinc 3h 40m
+- crates: taiyaki 30h 42m
+- 0 of 7 days over the 9h goal
+```
+
+Totals are the sum of your projects, so a crate can never count more than the week it sits in.
+Hackatime's own grand total can come out a little lower, because its stats endpoint drops projects
+that its daily summaries still count - `tock doctor` reports both.
 
 ## Status bar
 

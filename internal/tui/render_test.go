@@ -437,3 +437,20 @@ func TestSettingsSheetEditsGoal(t *testing.T) {
 		t.Fatalf("typed goal = %v, want 1.5", m.cfg.DailyGoalHours)
 	}
 }
+
+// Totals stay additive: a crate can never hold more than the whole window.
+func TestTotalsCoverEveryProject(t *testing.T) {
+	m := loadModel(t, newTestModel(t, 170, 48))
+	sum := 0.0
+	for _, p := range m.ds.Projects {
+		if p.Seconds > 0 {
+			sum += p.Seconds
+		}
+	}
+	if sum > m.ds.Total+1 {
+		t.Fatalf("projects sum to %.0fs but the total is %.0fs", sum, m.ds.Total)
+	}
+	if m.ds.ServerTotal > m.ds.Total {
+		t.Fatalf("server total %.0f exceeds the additive total %.0f", m.ds.ServerTotal, m.ds.Total)
+	}
+}
