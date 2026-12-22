@@ -65,6 +65,8 @@ const (
 	overlayCrateName
 	overlayCratePick
 	overlayCrateDelete
+	overlaySettings
+	overlayDailyGoal
 )
 
 // Model is the root Bubble Tea model.
@@ -102,6 +104,7 @@ type Model struct {
 	epoch    time.Time // first day the account ever tracked
 	showAll  bool      // Projects tab: include projects with no time in the window
 	crates   crateState
+	settings settingsState
 	calendar calState
 	plan     planState
 	ai       aiState
@@ -321,10 +324,11 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	if m.overlay != overlayNone {
 		return m.handleOverlayKey(msg)
 	}
-	// The crates tab owns a few keys the rest of the app also uses (e, m, n, x).
+	// The crates tab owns a few keys the rest of the app also uses (e, n, x).
+	// "a" stays the global AI filter everywhere; members live on "m".
 	if m.tab == TabCrates {
 		switch msg.String() {
-		case "n", "e", "x", "a", "A", "m", "c", "enter", "space", "j", "k", "up", "down":
+		case "n", "e", "x", "m", "c", "enter", "space", "j", "k", "up", "down":
 			return m.updateCrates(msg)
 		}
 	}
@@ -340,6 +344,9 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		}
 	case "?":
 		m.openOverlay(overlayHelp)
+		return m, nil
+	case ",", "S":
+		m.openOverlay(overlaySettings)
 		return m, nil
 	case "tab":
 		m.tab = (m.tab + 1) % tabCount
@@ -708,6 +715,7 @@ func (m *Model) viewFooter() block {
 	hints := []string{
 		t.keycap("1-6", "views"),
 		t.keycap("t", "all time"),
+		t.keycap(",", "settings"),
 		t.keycap("r", "range"),
 		t.keycap("space", "combine"),
 		t.keycap("a", "ai filter"),

@@ -74,6 +74,7 @@ and `@5` limits the plan to five days a week so rest days are not counted as zer
 | key | view | what it is for |
 | --- | --- | --- |
 | `t` | *all time* | jump the range to everything the account has ever tracked |
+| `,` | **Settings** | daily goal, what the app opens on, timezone, crates and plan in one sheet |
 | `1` | **Overview** | today's clock as block digits against your daily goal, the range trend, project allocation with the AI slice shaded, year heatmap |
 | `2` | **Projects** | sortable table (`s`), search (`/`), `o` for every project you have ever tracked, detail panel with languages, editors and per-day trend |
 | `3` | **Crates** | buckets of projects that count as one number — share bar, per-crate goal progress, members |
@@ -90,7 +91,7 @@ does: `-c payaki` on the command line, or the crate's line in every view.
 Press `3` for the crates tab:
 
 - `n` makes a crate, type a name, then tick the projects it holds (`space`), filter by typing, `enter` saves
-- `a` edits the members of the selected crate, `e` renames it, `x` deletes it (`y` confirms)
+- `m` edits the members of the selected crate, `e` renames it, `x` deletes it (`y` confirms)
 - `enter` on a crate makes it the active filter, so the rest of the app only counts its projects
 - the strip along the top shows how much of the window lives in crates and which slices are unclaimed
 
@@ -190,6 +191,10 @@ In the TUI, `p` opens the plan sheet where a saved goal with a deadline gives yo
 `?` explains the keys.
 
 ## Config
+
+Everything above is also editable in the app: `,` opens a settings sheet where `←`/`→` steps the
+daily goal, `enter` types it, and the other rows jump to the crates and plan tabs. Nothing else needs
+the file.
 
 `~/.config/tock/config.toml` holds crates, goals and the daily goal:
 

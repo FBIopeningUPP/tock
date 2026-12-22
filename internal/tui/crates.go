@@ -94,7 +94,7 @@ func (m *Model) updateCrates(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.openCrateName(m.groupIndex(rows[clamp(m.crates.cursor, 0, len(rows)-1)].group.Name))
-	case "a", "m", "A":
+	case "m", "M":
 		if len(rows) == 0 {
 			return m, nil
 		}
@@ -372,7 +372,7 @@ func (m Model) crateList(w, h int) block {
 	}
 	body := newBlockFromLines(lines)
 	body.hits = hits
-	right := "n new · a members · e rename"
+	right := "n new · m members · e rename"
 	if len(m.sel) > 0 {
 		right = "n new from selection"
 	}
@@ -389,7 +389,7 @@ func (m Model) crateDetail(w, h int) block {
 			t.dimText("  that count as one number."),
 			"",
 			t.faintText("  n  create one"),
-			t.faintText("  a  add or remove projects"),
+			t.faintText("  m  add or remove projects"),
 		})
 		return t.fillPanel("CRATE", "", body, w, h, t.Accent3)
 	}
@@ -450,7 +450,7 @@ func (m Model) crateDetail(w, h int) block {
 		maxV = maxFloat(maxV, proj.Value)
 	}
 	if len(picked.Projects) == 0 && len(row.group.Projects) == 0 {
-		lines = append(lines, t.faintText("  empty — press a to add projects"))
+		lines = append(lines, t.faintText("  empty — press m to add projects"))
 	}
 	for _, proj := range picked.Projects {
 		ai := ""

@@ -30,11 +30,14 @@ func (m *Model) commands() []command {
 		{"calendar", "day-by-day heatmap", "tab:Calendar"},
 		{"plan", "hours needed per day", "tab:Plan"},
 		{"ai", "ai vs human breakdown", "tab:AI"},
+		{"crates", "buckets of projects", "tab:Crates"},
 		{"range", "change the date window", "range"},
+		{"settings", "goal, start range, config", "settings"},
 		{"groups", "saved project groups", "groups"},
 		{"ai filter", "cycle all → human → ai", "mode"},
 		{"plan goal", "new target and deadline", "plan"},
 		{"help", "keys and mouse", "help"},
+		{"all time", "everything ever tracked", "alltime"},
 		{"refresh", "refetch from hackatime", "refresh"},
 		{"quit", "", "quit"},
 	}
@@ -62,6 +65,10 @@ func (m *Model) overlayBox(w int) block {
 		return m.cratePickSheet(w)
 	case overlayCrateDelete:
 		return m.crateDeleteSheet(w)
+	case overlaySettings:
+		return m.settingsSheet(w)
+	case overlayDailyGoal:
+		return m.dailyGoalSheet(w)
 	case overlayHelp:
 		return m.helpSheet(w)
 	case overlayExport:
@@ -71,6 +78,31 @@ func (m *Model) overlayBox(w int) block {
 }
 
 func (m *Model) handleOverlayKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	if m.overlay == overlaySettings {
+		return m.updateSettings(msg)
+	}
+	if m.overlay == overlayDailyGoal {
+		switch msg.String() {
+		case "esc", "ctrl+c":
+			m.closeOverlay()
+			return m, nil
+		case "enter":
+			return m.submitDailyGoal()
+		case "backspace":
+			if len(m.input) > 0 {
+				r := []rune(m.input)
+				m.input = string(r[:len(r)-1])
+			}
+			return m, nil
+		case "ctrl+u":
+			m.input = ""
+			return m, nil
+		}
+		if len(msg.Runes) > 0 {
+			m.input += string(msg.Runes)
+		}
+		return m, nil
+	}
 	if m.overlay == overlayCrateDelete {
 		name := m.input
 		m.closeOverlay()
@@ -500,7 +532,7 @@ func (m *Model) helpSheet(w int) block {
 		t.label("crates"),
 		t.keycap("3", "crates tab"),
 		t.keycap("n", "new crate"),
-		t.keycap("a", "add/remove projects"),
+		t.keycap("m", "add/remove projects"),
 		t.keycap("e / x", "rename / delete"),
 		t.keycap("enter", "make a crate active"),
 		"",
@@ -517,6 +549,7 @@ func (m *Model) helpSheet(w int) block {
 		t.label("data"),
 		t.keycap("R", "reload"),
 		t.keycap("ctrl+r", "bypass cache"),
+		t.keycap(",", "settings"),
 		t.keycap("q", "quit"),
 	}
 	colW := (boxW - 6) / 2
