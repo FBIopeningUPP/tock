@@ -300,10 +300,14 @@ func (m *Model) submitNewGroup() (tea.Model, tea.Cmd) {
 	if len(sel) == 0 {
 		return m, m.toastf(-1, "select projects first with space")
 	}
-	m.cfg.PutGroup(config.Group{Name: name, Projects: sel})
-	if err := m.cfg.Save(); err != nil {
+	fresh, err := config.Update(func(c *config.Config) error {
+		c.PutGroup(config.Group{Name: name, Projects: sel})
+		return nil
+	})
+	if err != nil {
 		return m, m.toastf(-1, "could not save: %v", err)
 	}
+	m.adoptConfig(fresh)
 	m.group = name
 	m.sel = map[string]bool{}
 	m.refreshRows()

@@ -202,8 +202,12 @@ func (m *Model) saveGoal() {
 	if !m.plan.start.IsZero() {
 		g.Start = m.plan.start.Format("2006-01-02")
 	}
-	m.cfg.PutGoal(g)
-	_ = m.cfg.Save()
+	if fresh, err := config.Update(func(c *config.Config) error {
+		c.PutGoal(g)
+		return nil
+	}); err == nil {
+		m.adoptConfig(fresh)
+	}
 	m.plan.label = name
 	m.plan.enabled = true
 }

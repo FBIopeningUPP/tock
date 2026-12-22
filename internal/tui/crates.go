@@ -116,6 +116,15 @@ func (m *Model) updateCrates(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+func groupIndexIn(c *config.Config, name string) int {
+	for i, g := range c.Groups {
+		if strings.EqualFold(g.Name, name) {
+			return i
+		}
+	}
+	return -1
+}
+
 func (m *Model) groupIndex(name string) int {
 	for i, g := range m.cfg.Groups {
 		if strings.EqualFold(g.Name, name) {
@@ -217,11 +226,16 @@ func (m *Model) saveCrateMembers() (tea.Model, tea.Cmd) {
 	}
 	sort.Strings(extras)
 	projects = append(projects, extras...)
-	g.Projects = projects
-	m.cfg.Groups[m.crates.editTarget] = g
-	if err := m.cfg.Save(); err != nil {
+	fresh, err := config.Update(func(c *config.Config) error {
+		if i := groupIndexIn(c, g.Name); i >= 0 {
+			c.Groups[i].Projects = projects
+		}
+		return nil
+	})
+	if err != nil {
 		return m, m.toastf(-1, "could not save: %v", err)
 	}
+	m.adoptConfig(fresh)
 	if m.group == g.Name {
 		m.group = g.Name
 	}
@@ -627,18 +641,24 @@ func (m *Model) submitCrateName() (tea.Model, tea.Cmd) {
 	}
 	if m.crates.editTarget >= 0 && m.crates.editTarget < len(m.cfg.Groups) {
 		old := m.cfg.Groups[m.crates.editTarget].Name
-		m.cfg.Groups[m.crates.editTarget].Name = name
-		for i := range m.cfg.Goals {
-			if strings.EqualFold(m.cfg.Goals[i].Name, old) {
-				m.cfg.Goals[i].Name = name
+		fresh, err := config.Update(func(c *config.Config) error {
+			if i := groupIndexIn(c, old); i >= 0 {
+				c.Groups[i].Name = name
 			}
+			for i := range c.Goals {
+				if strings.EqualFold(c.Goals[i].Name, old) {
+					c.Goals[i].Name = name
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			return m, m.toastf(-1, "could not save: %v", err)
 		}
 		if strings.EqualFold(m.group, old) {
 			m.group = name
 		}
-		if err := m.cfg.Save(); err != nil {
-			return m, m.toastf(-1, "could not save: %v", err)
-		}
+		m.adoptConfig(fresh)
 		m.closeOverlay()
 		return m, m.toastf(0, "renamed to %s", name)
 	}
@@ -649,10 +669,14 @@ func (m *Model) submitCrateName() (tea.Model, tea.Cmd) {
 	if len(m.sel) > 0 {
 		projects = m.selection()
 	}
-	m.cfg.PutGroup(config.Group{Name: name, Projects: projects})
-	if err := m.cfg.Save(); err != nil {
+	fresh, err := config.Update(func(c *config.Config) error {
+		c.PutGroup(config.Group{Name: name, Projects: projects})
+		return nil
+	})
+	if err != nil {
 		return m, m.toastf(-1, "could not save: %v", err)
 	}
+	m.adoptConfig(fresh)
 	m.crates.editTarget = m.groupIndex(name)
 	m.crates.cursor = m.crates.editTarget
 	m.openCratePicker(name)
@@ -664,13 +688,19 @@ func (m *Model) deleteCrate(name string) (tea.Model, tea.Cmd) {
 	if idx < 0 {
 		return m, nil
 	}
-	m.cfg.Groups = append(m.cfg.Groups[:idx], m.cfg.Groups[idx+1:]...)
+	fresh, err := config.Update(func(c *config.Config) error {
+		if i := groupIndexIn(c, name); i >= 0 {
+			c.Groups = append(c.Groups[:i], c.Groups[i+1:]...)
+		}
+		return nil
+	})
+	if err != nil {
+		return m, m.toastf(-1, "could not save: %v", err)
+	}
 	if strings.EqualFold(m.group, name) {
 		m.group = ""
 	}
-	if err := m.cfg.Save(); err != nil {
-		return m, m.toastf(-1, "could not save: %v", err)
-	}
+	m.adoptConfig(fresh)
 	m.crates.cursor = clamp(m.crates.cursor, 0, maxInt(len(m.cfg.Groups)-1, 0))
 	m.refreshRows()
 	return m, m.toastf(0, "deleted crate %s", name)

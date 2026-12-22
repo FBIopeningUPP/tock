@@ -215,19 +215,27 @@ func (m *Model) setDailyGoal(hours float64) tea.Cmd {
 		hours = 24
 	}
 	hours = float64(int(hours*2+0.5)) / 2
-	m.cfg.DailyGoalHours = hours
-	if err := m.cfg.Save(); err != nil {
+	fresh, err := config.Update(func(c *config.Config) error {
+		c.DailyGoalHours = hours
+		return nil
+	})
+	if err != nil {
 		return m.toastf(-1, "could not save: %v", err)
 	}
+	m.adoptConfig(fresh)
 	return m.toastf(0, "daily goal %s", fmtHours(hours))
 }
 
 // applyStartRange saves the opening range and switches to it now.
 func (m *Model) applyStartRange(value string) tea.Cmd {
-	m.cfg.StartRange = value
-	if err := m.cfg.Save(); err != nil {
+	fresh, err := config.Update(func(c *config.Config) error {
+		c.StartRange = value
+		return nil
+	})
+	if err != nil {
 		return m.toastf(-1, "could not save: %v", err)
 	}
+	m.adoptConfig(fresh)
 	rng, err := daterange.Parse(value, m.now)
 	if err != nil {
 		return m.toastf(-1, "%v", err)
@@ -249,4 +257,18 @@ func compactPath(p string) string {
 		return "~" + strings.TrimPrefix(p, home)
 	}
 	return p
+}
+
+// adoptConfig takes a freshly saved config so the UI shows what is on disk,
+// including crates added by another process while this one was open.
+func (m *Model) adoptConfig(fresh *config.Config) {
+	if fresh == nil {
+		return
+	}
+	m.cfg = fresh
+	if m.crates.cursor >= len(fresh.Groups) {
+		m.crates.cursor = maxInt(len(fresh.Groups)-1, 0)
+	}
+	m.crates.editTarget = m.groupIndex(m.group)
+	m.refreshRows()
 }

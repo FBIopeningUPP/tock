@@ -114,6 +114,23 @@ func (c *Config) Save() error {
 	return os.Rename(tmp, c.path)
 }
 
+// Update re-reads the config from disk, applies fn, saves, and returns the
+// fresh copy. Writes go through this so a long-running process never clobbers
+// crates or goals another process (or the shell widget) just added.
+func Update(fn func(*Config) error) (*Config, error) {
+	fresh, err := Load()
+	if err != nil {
+		return nil, err
+	}
+	if err := fn(fresh); err != nil {
+		return nil, err
+	}
+	if err := fresh.Save(); err != nil {
+		return nil, err
+	}
+	return fresh, nil
+}
+
 // Group finds a saved group by name.
 func (c *Config) Group(name string) (Group, bool) {
 	for _, g := range c.Groups {
