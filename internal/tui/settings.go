@@ -177,7 +177,9 @@ func (m *Model) submitDailyGoal() (tea.Model, tea.Cmd) {
 	if err != nil {
 		return m, m.toastf(-1, "%v", err)
 	}
-	return m, m.setDailyGoal(hours)
+	m.overlay = overlaySettings
+	cmd := m.setDailyGoal(hours)
+	return m, cmd
 }
 
 // parseHourInput reads "6", "5.5", "6h" or "90m" as hours.
@@ -217,7 +219,6 @@ func (m *Model) setDailyGoal(hours float64) tea.Cmd {
 	if err := m.cfg.Save(); err != nil {
 		return m.toastf(-1, "could not save: %v", err)
 	}
-	m.closeOverlay()
 	return m.toastf(0, "daily goal %s", fmtHours(hours))
 }
 

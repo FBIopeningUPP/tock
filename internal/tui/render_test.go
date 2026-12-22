@@ -404,3 +404,32 @@ func TestEmptyCrateShowsNoMembers(t *testing.T) {
 		t.Fatalf("empty crate lost its hint")
 	}
 }
+
+func TestSettingsSheetEditsGoal(t *testing.T) {
+	m := loadModel(t, newTestModel(t, 170, 48))
+	m.cfg.DailyGoalHours = 4
+	m.openOverlay(overlaySettings)
+
+	step := func(key string) {
+		model, _ := m.updateSettings(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(key)})
+		m = model.(*Model)
+	}
+	step("l")
+	step("l")
+	if m.cfg.DailyGoalHours != 5 {
+		t.Fatalf("goal = %v, want 5", m.cfg.DailyGoalHours)
+	}
+	out := m.View()
+	if !strings.Contains(out, "SETTINGS") {
+		t.Fatalf("settings sheet did not render")
+	}
+
+	// Typing a value with units works too.
+	m.openOverlay(overlayDailyGoal)
+	m.input = "90m"
+	model, _ := m.submitDailyGoal()
+	m = model.(*Model)
+	if m.cfg.DailyGoalHours != 1.5 {
+		t.Fatalf("typed goal = %v, want 1.5", m.cfg.DailyGoalHours)
+	}
+}
