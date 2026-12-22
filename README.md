@@ -81,6 +81,7 @@ and `@5` limits the plan to five days a week so rest days are not counted as zer
 | `4` | **Calendar** | two-month heat calendar, click any day for its projects, `enter` sets the range to that day |
 | `5` | **Plan** | goal maths, burndown against an ideal pace, suggested per-day hours, saved goals |
 | `6` | **AI** | AI vs human split per project, models used, tokens in/out, Lapse-agent time |
+| `7` | **Sessions** | your hours folded into stretches of work, with the AI slice and intensity per session |
 
 ## Crates
 
@@ -188,6 +189,8 @@ time inside it:
 That gap between "at the desk" and "tracked" is the honest picture of a week: the rest is breaks
 that were too long to count, or editors that stopped sending heartbeats.
 
+![sessions](docs/sessions.png)
+
 ## Weekly report
 
 ```sh
@@ -228,6 +231,8 @@ time inside it:
 
 That gap between "at the desk" and "tracked" is the honest picture of a week: the rest is breaks
 that were too long to count, or editors that stopped sending heartbeats.
+
+![sessions](docs/sessions.png)
 
 ## Weekly report
 

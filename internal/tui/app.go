@@ -26,12 +26,13 @@ const (
 	TabCalendar
 	TabPlan
 	TabAI
+	TabSessions
 	tabCount
 )
 
-var tabTitles = []string{"Overview", "Projects", "Crates", "Calendar", "Plan", "AI"}
+var tabTitles = []string{"Overview", "Projects", "Crates", "Calendar", "Plan", "AI", "Sessions"}
 
-var tabIcons = []string{"◈", "▤", "▣", "▦", "◷", "✦"}
+var tabIcons = []string{"◈", "▤", "▣", "▦", "◷", "✦", "◵"}
 
 type loadedMsg struct {
 	ds  *data.Dataset
@@ -104,6 +105,7 @@ type Model struct {
 	epoch    time.Time // first day the account ever tracked
 	showAll  bool      // Projects tab: include projects with no time in the window
 	crates   crateState
+	sessions sessionState
 	settings settingsState
 	calendar calState
 	plan     planState
@@ -354,7 +356,7 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "shift+tab":
 		m.tab = (m.tab + tabCount - 1) % tabCount
 		return m, nil
-	case "1", "2", "3", "4", "5", "6":
+	case "1", "2", "3", "4", "5", "6", "7":
 		i := int(msg.String()[0] - '1')
 		if i >= 0 && i < int(tabCount) {
 			m.tab = Tab(i)
@@ -408,6 +410,8 @@ func (m *Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m.updateProjects(msg)
 	case TabCrates:
 		return m.updateCrates(msg)
+	case TabSessions:
+		return m.updateSessions(msg)
 	case TabCalendar:
 		return m.updateCalendar(msg)
 	case TabPlan:
@@ -594,6 +598,8 @@ func (m *Model) View() string {
 		content = m.viewPlan(m.width, contentHeight)
 	case TabAI:
 		content = m.viewAI(m.width, contentHeight)
+	case TabSessions:
+		content = m.viewSessions(m.width, contentHeight)
 	default:
 		content = m.viewOverview(m.width, contentHeight)
 	}
@@ -713,13 +719,12 @@ func (m *Model) viewTabs() block {
 func (m *Model) viewFooter() block {
 	t := m.theme
 	hints := []string{
-		t.keycap("1-6", "views"),
+		t.keycap("1-7", "views"),
 		t.keycap("t", "all time"),
 		t.keycap(",", "settings"),
 		t.keycap("r", "range"),
 		t.keycap("space", "combine"),
 		t.keycap("a", "ai filter"),
-		t.keycap("3", "crates"),
 		t.keycap("g", "groups"),
 		t.keycap("p", "plan"),
 		t.keycap("?", "help"),

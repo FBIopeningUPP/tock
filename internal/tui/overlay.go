@@ -520,7 +520,7 @@ func (m *Model) helpSheet(w int) block {
 	boxW := minInt(w-4, 86)
 	left := []string{
 		t.label("navigation"),
-		t.keycap("1-6 / tab", "switch views"),
+		t.keycap("1-7 / tab", "switch views"),
 		t.keycap("↑ ↓ j k", "move cursor"),
 		t.keycap("space", "add project to the combined total"),
 		t.keycap("enter", "focus one project / apply"),
