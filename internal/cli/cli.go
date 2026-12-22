@@ -716,7 +716,8 @@ func parseHours(raw string) (float64, error) {
 	return math.Round(hours*100) / 100, nil
 }
 
-// runStatus prints today's progress in one line for bars and prompts.
+// runStatus prints today's progress in one line for bars and prompts. It skips
+// the account lookup the other commands do, because a bar polls it every minute.
 func runStatus(fs *flags) int {
 	cfg, err := config.Load()
 	if err != nil {

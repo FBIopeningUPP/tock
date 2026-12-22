@@ -1,6 +1,8 @@
 package htapi
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
@@ -464,6 +466,18 @@ func (c *Cache) Get(key string, ttl time.Duration) ([]byte, bool) {
 	if c.Now().Sub(e.At) > ttl {
 		return nil, false
 	}
+	if len(e.Body) > 2 && e.Body[0] == 0x1f && e.Body[1] == 0x8b {
+		zr, err := gzip.NewReader(bytes.NewReader(e.Body))
+		if err != nil {
+			return nil, false
+		}
+		plain, err := io.ReadAll(zr)
+		zr.Close()
+		if err != nil {
+			return nil, false
+		}
+		return plain, true
+	}
 	return e.Body, true
 }
 
@@ -476,6 +490,13 @@ func (c *Cache) DayTTL() time.Duration {
 }
 
 func (c *Cache) Put(key string, body []byte) {
+	if len(body) > 4096 {
+		var buf bytes.Buffer
+		zw := gzip.NewWriter(&buf)
+		if _, err := zw.Write(body); err == nil && zw.Close() == nil && buf.Len() < len(body) {
+			body = buf.Bytes()
+		}
+	}
 	e := cacheEntry{URL: key, At: c.Now(), Body: body}
 	data, err := json.Marshal(e)
 	if err != nil {
