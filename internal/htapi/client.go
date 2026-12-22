@@ -148,32 +148,67 @@ func (c *Client) Me(ctx context.Context) (User, error) {
 // StatusToday returns today's tracked seconds for the live header.
 func (c *Client) StatusToday(ctx context.Context) (float64, error) {
 	var env statusBarEnvelope
-	err := c.get(ctx, "/api/hackatime/v1/users/current/statusbar/today", nil, &env, 20*time.Second)
+	// A bar polls this every minute; 45s keeps it live without hammering.
+	err := c.get(ctx, "/api/hackatime/v1/users/current/statusbar/today", nil, &env, 45*time.Second)
 	return env.Data.GrandTotal.TotalSeconds, err
 }
 
 // Summaries fetches per-day totals between two local dates, chunked so long
 // ranges stay within the API's 366-day window.
 func (c *Client) Summaries(ctx context.Context, from, to time.Time, tz string) ([]Summary, error) {
-	var out []Summary
-	start := from
-	for !start.After(to) {
+	type chunk struct {
+		start, end time.Time
+	}
+	var chunks []chunk
+	for start := from; !start.After(to); {
 		end := start.AddDate(0, 0, 364)
 		if end.After(to) {
 			end = to
 		}
-		q := url.Values{}
-		q.Set("start", start.Format("2006-01-02"))
-		q.Set("end", end.Format("2006-01-02"))
-		if IsIANAZone(tz) {
-			q.Set("timezone", tz)
-		}
-		var env summariesEnvelope
-		if err := c.get(ctx, "/api/hackatime/v1/users/current/summaries", q, &env, c.ttlFor(end)); err != nil {
-			return nil, err
-		}
-		out = append(out, env.Data...)
+		chunks = append(chunks, chunk{start, end})
 		start = end.AddDate(0, 0, 1)
+	}
+	if len(chunks) == 0 {
+		return nil, nil
+	}
+
+	// Chunks are independent: fetch them together so an all-time window takes
+	// one round trip instead of one per year.
+	type result struct {
+		days []Summary
+		err  error
+	}
+	results := make([]result, len(chunks))
+	sem := make(chan struct{}, 4)
+	var wg sync.WaitGroup
+	for i, ch := range chunks {
+		wg.Add(1)
+		go func(i int, ch chunk) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			q := url.Values{}
+			q.Set("start", ch.start.Format("2006-01-02"))
+			q.Set("end", ch.end.Format("2006-01-02"))
+			if IsIANAZone(tz) {
+				q.Set("timezone", tz)
+			}
+			var env summariesEnvelope
+			if err := c.get(ctx, "/api/hackatime/v1/users/current/summaries", q, &env, c.ttlFor(ch.end)); err != nil {
+				results[i] = result{err: err}
+				return
+			}
+			results[i] = result{days: env.Data}
+		}(i, ch)
+	}
+	wg.Wait()
+
+	var out []Summary
+	for _, r := range results {
+		if r.err != nil {
+			return nil, r.err
+		}
+		out = append(out, r.days...)
 	}
 	return out, nil
 }
@@ -333,7 +368,77 @@ func NewCache() *Cache {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil
 	}
-	return &Cache{dir: dir, Now: time.Now, Fast: 45 * time.Second, Slow: 8 * time.Hour}
+	c := &Cache{dir: dir, Now: time.Now, Fast: 45 * time.Second, Slow: 8 * time.Hour}
+	go c.Prune()
+	return c
+}
+
+// Prune drops stale cache entries and keeps the folder under a size budget, so
+// a year of heartbeat payloads cannot grow without bound.
+func (c *Cache) Prune() {
+	const maxAge = 14 * 24 * time.Hour
+	const budget = 128 << 20 // 128 MiB
+
+	entries, err := os.ReadDir(c.dir)
+	if err != nil {
+		return
+	}
+	type item struct {
+		path string
+		at   time.Time
+		size int64
+	}
+	var items []item
+	var total int64
+	now := c.Now()
+	for _, e := range entries {
+		if e.IsDir() || filepath.Ext(e.Name()) != ".json" {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		items = append(items, item{filepath.Join(c.dir, e.Name()), info.ModTime(), info.Size()})
+		total += info.Size()
+	}
+	for _, it := range items {
+		if now.Sub(it.at) > maxAge {
+			if os.Remove(it.path) == nil {
+				total -= it.size
+			}
+		}
+	}
+	if total <= budget {
+		return
+	}
+	sort.Slice(items, func(i, j int) bool { return items[i].at.Before(items[j].at) })
+	for _, it := range items {
+		if total <= budget*3/4 {
+			break
+		}
+		if os.Remove(it.path) == nil {
+			total -= it.size
+		}
+	}
+}
+
+// Size reports the cache folder's size and entry count.
+func (c *Cache) Size() (bytes int64, entries int) {
+	entriesDir, err := os.ReadDir(c.dir)
+	if err != nil {
+		return 0, 0
+	}
+	for _, e := range entriesDir {
+		if e.IsDir() || filepath.Ext(e.Name()) != ".json" {
+			continue
+		}
+		if info, err := e.Info(); err == nil {
+			bytes += info.Size()
+			entries++
+		}
+	}
+	return bytes, entries
 }
 
 func (c *Cache) path(key string) string {

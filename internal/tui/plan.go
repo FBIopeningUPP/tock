@@ -144,8 +144,7 @@ func (m *Model) updatePlan(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.openOverlay(overlayPlan)
 		m.input = m.plan.prefill()
 	case "s":
-		m.saveGoal()
-		return m, m.toastf(0, "saved goal %q", m.plan.label)
+		return m, m.saveGoal()
 	case "enter":
 		d := m.plan.deadline
 		if !d.IsZero() {
@@ -183,9 +182,9 @@ func (m *Model) useGoal(goals []config.Goal, i int) {
 	}
 }
 
-func (m *Model) saveGoal() {
+func (m *Model) saveGoal() tea.Cmd {
 	if m.plan.target <= 0 {
-		return
+		return m.toastf(-1, "set a target first — press p and type e.g. 120h by 2027-03-01")
 	}
 	name := m.plan.label
 	if name == "" {
@@ -202,14 +201,17 @@ func (m *Model) saveGoal() {
 	if !m.plan.start.IsZero() {
 		g.Start = m.plan.start.Format("2006-01-02")
 	}
-	if fresh, err := config.Update(func(c *config.Config) error {
+	fresh, err := config.Update(func(c *config.Config) error {
 		c.PutGoal(g)
 		return nil
-	}); err == nil {
-		m.adoptConfig(fresh)
+	})
+	if err != nil {
+		return m.toastf(-1, "could not save the goal: %v", err)
 	}
+	m.adoptConfig(fresh)
 	m.plan.label = name
 	m.plan.enabled = true
+	return m.toastf(0, "saved goal %q · %s", name, fmtHours(m.plan.target))
 }
 
 func (m *Model) currentPlan() data.Plan {

@@ -49,13 +49,16 @@ type Goal struct {
 
 // Config is tock's own settings file, ~/.config/tock/config.toml.
 type Config struct {
-	DailyGoalHours float64  `toml:"daily_goal_hours"`
-	Timezone       string   `toml:"timezone,omitempty"`
-	StartRange     string   `toml:"start_range,omitempty"`
-	Groups         []Group  `toml:"groups"`
-	Goals          []Goal   `toml:"goals"`
-	HideProjects   []string `toml:"hide_projects,omitempty"`
-	path           string
+	DailyGoalHours float64 `toml:"daily_goal_hours"`
+	Timezone       string  `toml:"timezone,omitempty"`
+	StartRange     string  `toml:"start_range,omitempty"`
+	// FirstTracked is the first day the account was seen tracking, so an
+	// all-time window can start there without walking the catalog first.
+	FirstTracked string   `toml:"first_tracked,omitempty"`
+	Groups       []Group  `toml:"groups"`
+	Goals        []Goal   `toml:"goals"`
+	HideProjects []string `toml:"hide_projects,omitempty"`
+	path         string
 }
 
 func home() string {

@@ -235,6 +235,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err == nil {
 			m.catalog = msg.list
 			m.epoch = earliestActivity(msg.list, m.loc)
+			if !m.epoch.IsZero() && m.cfg.FirstTracked == "" {
+				date := m.epoch.Format("2006-01-02")
+				if fresh, err := config.Update(func(c *config.Config) error {
+					c.FirstTracked = date
+					return nil
+				}); err == nil {
+					m.adoptConfig(fresh)
+				}
+			}
 			m.refreshRows()
 			if m.rng.AllTime {
 				m.rng.From = m.epoch

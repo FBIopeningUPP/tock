@@ -6,6 +6,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/muesli/termenv"
@@ -70,11 +71,24 @@ func ansibg(hex string) string {
 const ansiReset = "\x1b[0m"
 
 // paint wraps text in a foreground colour.
+// escCache memoises the escape prefix for a colour: painting a frame calls
+// this thousands of times with a handful of colours.
+var escCache sync.Map
+
+func escFor(hex string) string {
+	if v, ok := escCache.Load(hex); ok {
+		return v.(string)
+	}
+	e := ansifg(hex)
+	escCache.Store(hex, e)
+	return e
+}
+
 func paint(text, hex string) string {
 	if colorProfile == termenv.Ascii || hex == "" || text == "" {
 		return text
 	}
-	return ansifg(hex) + text + ansiReset
+	return escFor(hex) + text + ansiReset
 }
 
 func paintBold(text, hex string) string {

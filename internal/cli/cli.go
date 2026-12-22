@@ -276,7 +276,28 @@ func loadAll(cfg *config.Config, client *htapi.Client, rng *daterange.Range, noC
 	opts := data.LoadOptions{Loc: cfg.Location()}
 	// An all-time window has no reason to walk years before the first heartbeat.
 	if time.Since(rng.From) > 2*365*24*time.Hour {
-		if epoch, err := firstTrackedDay(ctx, client, cfg.Timezone); err == nil && !epoch.IsZero() {
+		epoch := time.Time{}
+		if cfg.FirstTracked != "" {
+			loc := cfg.Location()
+			if t, err := time.ParseInLocation("2006-01-02", cfg.FirstTracked, loc); err == nil {
+				epoch = t
+			}
+		}
+		if epoch.IsZero() {
+			if found, err := firstTrackedDay(ctx, client, cfg.Timezone); err == nil {
+				epoch = found
+			}
+			if !epoch.IsZero() {
+				date := epoch.Format("2006-01-02")
+				if _, err := config.Update(func(c *config.Config) error {
+					c.FirstTracked = date
+					return nil
+				}); err == nil {
+					cfg.FirstTracked = date
+				}
+			}
+		}
+		if !epoch.IsZero() {
 			opts.Floor = epoch
 			rng.From = epoch
 		}
@@ -650,6 +671,19 @@ func runGoal(fs *flags) int {
 	}
 	fmt.Printf("daily goal %sh\n", trimZero(hours))
 	return 0
+}
+
+func humanBytes(n int64) string {
+	switch {
+	case n >= 1<<30:
+		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.0f KB", float64(n)/(1<<10))
+	default:
+		return fmt.Sprintf("%d B", n)
+	}
 }
 
 func trimZero(v float64) string { return strings.TrimSuffix(fmt.Sprintf("%.1f", v), ".0") }
@@ -1151,6 +1185,11 @@ func runDoctor(args []string) int {
 	}
 	fmt.Printf("heat window  %s over %d days\n", data.HMM(totalHeat(ds)), len(ds.HeatDays))
 	fmt.Printf("config       %s\n", config.Path())
+	if cache := client.Cache; cache != nil {
+		if bytes, entries := cache.Size(); entries > 0 {
+			fmt.Printf("cache        %s across %s\n", humanBytes(bytes), plural(entries, "entry", "entries"))
+		}
+	}
 	return 0
 }
 
