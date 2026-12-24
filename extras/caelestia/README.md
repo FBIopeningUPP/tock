@@ -32,5 +32,11 @@ The tab runs `tock status --json` on open and every minute while it is visible, 
 when the dashboard is closed. It shows today's hours against your `daily_goal_hours`, the ring
 percentage, what is left today, your top project and a bar per project.
 
-If `tock` is missing from `PATH` for the shell, point the widget at an absolute path in the
-`Process { command: [...] }` line.
+The widget runs `tock` through `/bin/sh` with `~/.local/bin` prepended to `PATH`, because a
+shell started at login often has a minimal `PATH` that does not include it. If your `tock`
+lives somewhere else, change that prefix in the two `Process` commands.
+
+A note on `caelestia shell -r`: the `caelestia-shell` package ships its own quickshell build in
+`~/.local/share/caelestia-quickshell/bin`. If that directory is not ahead of `/usr/bin` in your
+`PATH`, the CLI picks up a different `qs` and reload fails with an "Unrecognized pragma
+DefaultEnv" error. Add it to your shell and session `PATH`.

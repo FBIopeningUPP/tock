@@ -22,6 +22,8 @@ Item {
     readonly property string today: stats.today ?? "—"
     readonly property var projects: stats.projects ?? []
     readonly property real goalHours: stats.goal_hours ?? 0
+    readonly property string sh: "/bin/sh"
+
     readonly property real leftHours: Math.max(0, goalHours - (stats.today_hours ?? 0))
 
     implicitWidth: layout.implicitWidth > 800 ? layout.implicitWidth : 840
@@ -35,7 +37,7 @@ Item {
     function setGoal(hours: real): void {
         const next = Math.max(0.5, Math.min(24, Math.round(hours * 2) / 2));
         saving = true;
-        goalProc.command = ["tock", "goal", next.toString()];
+        goalProc.command = [sh, "-c", `PATH="$HOME/.local/bin:$PATH" exec tock goal ${next}`];
         if (!goalProc.running)
             goalProc.running = true;
     }
@@ -68,7 +70,8 @@ Item {
     Process {
         id: proc
 
-        command: ["tock", "status", "--json"]
+        // The shell can start with a minimal PATH, so name ~/.local/bin explicitly.
+        command: [sh, "-c", 'PATH="$HOME/.local/bin:$PATH" exec tock status --json']
 
         stdout: StdioCollector {
             onStreamFinished: {
